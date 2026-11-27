@@ -1,0 +1,356 @@
+export interface Env {
+  DB: D1Database;
+  FRONTEND_ORIGIN: string;
+  JWT_SECRET: string;
+  GEMINI_API_KEY: string;
+  GAS_WEBHOOK_URL: string;
+  GAS_SHARED_SECRET: string;
+}
+
+type ChemCategory = 'GENERAL' | 'HAZARDOUS_CHEMICAL' | 'HAZARDOUS_SUBSTANCE' | 'FLAMMABLE';
+
+// --- 1. Helper: คำนวณเกณฑ์จัดเก็บ (5 L/kg สำหรับสารไวไฟ, 20 L/kg สำหรับสารอันตราย) ---
+function evaluateStorageThreshold(category: ChemCategory, containerSize: number, maxOrder: number) {
+  const totalQty = Number((containerSize * maxOrder).toFixed(2));
+  if (category === 'FLAMMABLE' && totalQty > 5) {
+    return {
+      totalQty,
+      exceeds: 1,
+      warning: `ปริมาณรวม ${totalQty} เกินเกณฑ์สารไวไฟ (> 5 L/kg): ต้องจัดเก็บใน Dangerous Goods Store และแนบเอกสารประเมินความเสี่ยง (PHA)`
+    };
+  }
+  if ((category === 'HAZARDOUS_CHEMICAL' || category === 'HAZARDOUS_SUBSTANCE') && totalQty > 20) {
+    return {
+      totalQty,
+      exceeds: 1,
+      warning: `ปริมาณรวม ${totalQty} เกินเกณฑ์สารอันตราย (> 20 L/kg): ต้องจัดเก็บใน Dangerous Goods Store และแนบเอกสารประเมินความเสี่ยง (PHA)`
+    };
+  }
+  return { totalQty, exceeds: 0, warning: null };
+}
+
+// --- 2. Helper: เรียก Google Apps Script (จัดการ Google Drive & ส่งอีเมล) ---
+async function callAppsScript(env: Env, action: string, payload: Record<string, unknown>) {
+  const res = await fetch(env.GAS_WEBHOOK_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ secret: env.GAS_SHARED_SECRET, action, ...payload })
+  });
+  const data: any = await res.json();
+  if (!data.ok) throw new Error(data.error || 'Apps Script error');
+  return data;
+}
+
+// --- 3. Helper: ใช้ Gemini API อ่าน SDS (PDF) แปลไทย 16 ข้อ + ห้ามเดาค่า NFPA ---
+async function extractSdsWithGemini(env: Env, pdfBase64: string) {
+  const emptyFallback = {
+    sor_or_1: Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`section_${i + 1}`, ''])),
+    ghs_codes: [] as string[],
+    flash_point_c: null as number | null,
+    nfpa: { health: null, flammability: null, instability: null, special: null },
+    emergency: { first_aid: '', warning: '', fire: '', spill: '' },
+    ai_warning: null as string | null
+  };
+
+  try {
+    const prompt = `
+คุณคือผู้เชี่ยวชาญด้านความปลอดภัยสารเคมี (EHS) อ่านไฟล์ SDS ที่แนบมานี้และสกัดข้อมูลเป็น JSON ตามเงื่อนไขเคร่งครัด:
+1. แปลและสรุปข้อมูลสำหรับแบบฟอร์ม "สอ.1" ทั้ง 16 หัวข้อ (section_1 ถึง section_16) เป็นภาษาไทยเชิงเทคนิค (คงชื่อสารเคมีและ CAS No. ภาษาอังกฤษไว้ด้วย)
+2. ระบุรหัสสัญลักษณ์ GHS ที่พบในเอกสาร (เช่น ["GHS02", "GHS07"])
+3. ดึงค่า Flash Point เป็นองศาเซลเซียส (ตัวเลขเท่านั้น ถ้าไม่มีใส่ null)
+4. กฎเหล็กสำคัญที่สุดสำหรับ NFPA 704 (health, flammability, instability, special):
+   - ดึงค่ามาเฉพาะกรณีที่มีระบุตัวเลข NFPA 704 ไว้ในเอกสาร SDS อย่างชัดเจนเท่านั้น!
+   - ห้ามประเมินเองหรือแปลงจากค่า GHS เด็ดขาด หากใน SDS ไม่ได้ระบุไว้ ให้ใส่ค่าเป็น null เท่านั้น
+5. สรุปขั้นตอนฉุกเฉินสั้นๆ (first_aid, warning, fire, spill) เป็นภาษาไทยสำหรับใส่ป้ายหน้างาน`;
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env.GEMINI_API_KEY}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: 'application/pdf', data: pdfBase64 } }
+          ]
+        }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+      })
+    });
+
+    if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+    const result: any = await res.json();
+    const parsed = JSON.parse(result.candidates[0].content.parts[0].text);
+    return { ...emptyFallback, ...parsed, ai_warning: null };
+  } catch (err: any) {
+    // Fallback: หากไฟล์เสียหรือ AI ล่ม ระบบไม่ล็อกหน้าจอ แต่คืนฟอร์มว่างให้กรอกเองต่อได้ทันที
+    return {
+      ...emptyFallback,
+      ai_warning: `ไม่สามารถสกัดข้อมูลอัตโนมัติจาก SDS ได้ (${err.message}) กรุณากรอกข้อมูลในฟอร์มด้วยตนเอง`
+    };
+  }
+}
+
+// --- 4. Helper: ระบบเข้ารหัสรหัสผ่าน & JWT (Web Crypto API) ---
+async function hashPassword(password: string, saltHex: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: enc.encode(saltHex), iterations: 100000, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function signJwt(payload: object, secret: string): Promise<string> {
+  const enc = new TextEncoder();
+  const b64 = (obj: object) => btoa(JSON.stringify(obj)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const unsigned = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ ...payload, exp: Date.now() + 86400000 })}`;
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(unsigned));
+  const sigStr = btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  return `${unsigned}.${sigStr}`;
+}
+
+async function verifyJwt(req: Request, secret: string): Promise<any | null> {
+  const auth = req.headers.get('Authorization');
+  if (!auth?.startsWith('Bearer ')) return null;
+  const [h, p, s] = auth.slice(7).split('.');
+  if (!h || !p || !s) return null;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const sigBytes = Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const valid = await crypto.subtle.verify('HMAC', key, sigBytes, enc.encode(`${h}.${p}`));
+  if (!valid) return null;
+  const payload = JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/')));
+  return payload.exp > Date.now() ? payload : null;
+}
+
+// --- 5. Main Worker Router ---
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const corsHeaders = {
+      'Access-Control-Allow-Origin': env.FRONTEND_ORIGIN || '*',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+    };
+    if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+
+    const json = (data: unknown, status = 200) =>
+      new Response(JSON.stringify(data), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+
+    const url = new URL(req.url);
+    const path = url.pathname;
+
+    try {
+      // [POST] /api/auth/login — ล็อกอินด้วย Username / Password
+      if (path === '/api/auth/login' && req.method === 'POST') {
+        const { username, password }: any = await req.json();
+        const user: any = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
+        if (!user || (await hashPassword(password, user.salt)) !== user.password_hash) {
+          return json({ error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' }, 401);
+        }
+        const token = await signJwt({ id: user.id, role: user.role, name: user.full_name, email: user.email, dept: user.department }, env.JWT_SECRET);
+        return json({ token, user: { id: user.id, name: user.full_name, role: user.role, department: user.department } });
+      }
+
+      // ตรวจสอบสิทธิ์ทุก Endpoint ถัดจากนี้
+      const user = await verifyJwt(req, env.JWT_SECRET);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+
+      // [POST] /api/requests/new — ช่วงที่ 1: ผู้ขอยื่นสารเคมีใหม่ + อัปโหลด SDS + AI สกัดข้อมูล
+      if (path === '/api/requests/new' && req.method === 'POST') {
+        const body: any = await req.json();
+        const requestId = `REQ-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
+
+        // 1) สร้างโฟลเดอร์ใน Google Drive + เก็บ SDS (เปิด Public View สำหรับ QR Code) + รูปสารเคมี
+        const driveRes = await callAppsScript(env, 'INIT_CHEMICAL_FOLDER', {
+          folderName: `${requestId}_${body.chemical_name}`,
+          sdsBase64: body.sds_base64,
+          sdsFileName: body.sds_filename || 'SDS.pdf',
+          photoBase64: body.photo_base64 || null,
+          extraDocBase64: body.extra_doc_base64 || null
+        });
+
+        // 2) ส่ง SDS ให้ Gemini อ่าน (มี Fallback อัตโนมัติหากอ่านไม่ได้)
+        const aiData = await extractSdsWithGemini(env, body.sds_base64);
+
+        // 3) คำนวณเช็กเกณฑ์ปริมาณจัดเก็บ (5 L/kg หรือ 20 L/kg)
+        const threshold = evaluateStorageThreshold(body.category, Number(body.container_size), Number(body.max_order));
+
+        // 4) บันทึกลงตาราง chemicals และ requests ใน D1
+        const chemInsert = await env.DB.prepare(`
+          INSERT INTO chemicals (
+            chemical_name, category, container_size, max_order, unit, flash_point_c,
+            drive_folder_id, sds_file_url, photo_file_url, extra_doc_url,
+            sor_or_1_json, ghs_codes_json, emergency_json,
+            nfpa_health, nfpa_flammability, nfpa_instability, nfpa_special
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          body.chemical_name, body.category, body.container_size, body.max_order, body.unit, aiData.flash_point_c,
+          driveRes.folderId, driveRes.sdsViewUrl, driveRes.photoUrl, driveRes.extraDocUrl,
+          JSON.stringify(aiData.sor_or_1), JSON.stringify(aiData.ghs_codes), JSON.stringify(aiData.emergency),
+          aiData.nfpa.health, aiData.nfpa.flammability, aiData.nfpa.instability, aiData.nfpa.special
+        ).run();
+
+        await env.DB.prepare(`
+          INSERT INTO requests (
+            id, request_type, chemical_id, requester_id, requester_name, requester_email,
+            department, purpose, category, container_size, max_order, unit,
+            total_quantity, exceeds_threshold, threshold_warning, status
+          ) VALUES (?, 'NEW', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_SAFETY_STAGE1')
+        `).bind(
+          requestId, chemInsert.meta.last_row_id, user.id, user.name, user.email,
+          user.dept, body.purpose, body.category, body.container_size, body.max_order, body.unit,
+          threshold.totalQty, threshold.exceeds, threshold.warning
+        ).run();
+
+        return json({ requestId, threshold, ai_warning: aiData.ai_warning });
+      }
+
+      // [PUT] /api/safety/requests/stage1 — Safety ตรวจแก้ สอ.1 รายช่อง / ฟันธงประเภท 1-4 / อนุมัติหรือตีกลับ
+      if (path === '/api/safety/requests/stage1' && req.method === 'PUT') {
+        if (user.role !== 'safety') return json({ error: 'Forbidden' }, 403);
+        const body: any = await req.json(); // decision: 'APPROVE' | 'REVISION' | 'REJECT'
+        const reqRow: any = await env.DB.prepare('SELECT * FROM requests WHERE id = ?').bind(body.request_id).first();
+        if (!reqRow) return json({ error: 'ไม่พบคำขอ' }, 404);
+
+        const threshold = evaluateStorageThreshold(body.category, reqRow.container_size, reqRow.max_order);
+
+        // หากหน้าเว็บสร้างไฟล์ สอ.1 (.docx) ส่งมาด้วย (กลุ่ม 2, 3, 4) ให้เซฟเก็บลง Google Drive
+        let sorOr1Url = null;
+        if (body.sor_or_1_docx_base64 && body.category !== 'GENERAL') {
+          const chem: any = await env.DB.prepare('SELECT drive_folder_id, chemical_name FROM chemicals WHERE id = ?').bind(reqRow.chemical_id).first();
+          const saved = await callAppsScript(env, 'SAVE_GENERATED_DOC', {
+            folderId: chem.drive_folder_id,
+            fileName: `Sor.Or.1_${chem.chemical_name}.docx`,
+            mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            fileBase64: body.sor_or_1_docx_base64
+          });
+          sorOr1Url = saved.fileUrl;
+        }
+
+        // อัปเดตข้อมูลที่ Safety แก้ไขในตาราง chemicals
+        await env.DB.prepare(`
+          UPDATE chemicals SET
+            category = ?, bem_sds_no = ?, sor_or_1_json = ?, ghs_codes_json = ?,
+            nfpa_health = ?, nfpa_flammability = ?, nfpa_instability = ?, nfpa_special = ?,
+            sor_or_1_doc_url = COALESCE(?, sor_or_1_doc_url), updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).bind(
+          body.category, body.bem_sds_no || null, JSON.stringify(body.sor_or_1), JSON.stringify(body.ghs_codes),
+          body.nfpa.health, body.nfpa.flammability, body.nfpa.instability, body.nfpa.special,
+          sorOr1Url, reqRow.chemical_id
+        ).run();
+
+        const nextStatus =
+          body.decision === 'APPROVE' ? 'APPROVED_WAITING_MAXIMO' :
+          body.decision === 'REVISION' ? 'REVISION_REQUIRED' : 'REJECTED';
+
+        await env.DB.prepare(`
+          UPDATE requests SET
+            category = ?, exceeds_threshold = ?, threshold_warning = ?,
+            status = ?, review_note = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).bind(body.category, threshold.exceeds, threshold.warning, nextStatus, body.review_note || null, user.name, body.request_id).run();
+
+        // สั่ง Google Apps Script ส่งอีเมลแจ้งผลอนุมัติสั่งซื้อ / ตีกลับ อัตโนมัติ
+        await callAppsScript(env, 'SEND_EMAIL', {
+          to: reqRow.requester_email,
+          decision: body.decision,
+          requestId: reqRow.id,
+          requesterName: reqRow.requester_name,
+          purpose: reqRow.purpose,
+          quantityText: `${reqRow.max_order} x ${reqRow.container_size} ${reqRow.unit}`,
+          reviewNote: body.review_note || ''
+        });
+
+        return json({ ok: true, status: nextStatus, sorOr1Url });
+      }
+
+      // [PUT] /api/requests/maximo — ช่วงที่ 2: ผู้ขอกลับมาอัปเดต Item Name & Item Number
+      if (path === '/api/requests/maximo' && req.method === 'PUT') {
+        const { request_id, item_name, item_number }: any = await req.json();
+        const reqRow: any = await env.DB.prepare('SELECT * FROM requests WHERE id = ?').bind(request_id).first();
+        if (!reqRow) return json({ error: 'ไม่พบคำขอ' }, 404);
+
+        const chem: any = await env.DB.prepare('SELECT drive_folder_id FROM chemicals WHERE id = ?').bind(reqRow.chemical_id).first();
+
+        // เปลี่ยนชื่อโฟลเดอร์ใน Google Drive เป็น [ItemNumber]_[ItemName]
+        await callAppsScript(env, 'RENAME_FOLDER_MAXIMO', {
+          folderId: chem.drive_folder_id,
+          newFolderName: `${item_number}_${item_name}`
+        });
+
+        await env.DB.prepare('UPDATE chemicals SET item_name = ?, item_number = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+          .bind(item_name, item_number, reqRow.chemical_id).run();
+
+        await env.DB.prepare("UPDATE requests SET status = 'WAITING_SAFETY_NFPA', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+          .bind(request_id).run();
+
+        return json({ ok: true, status: 'WAITING_SAFETY_NFPA' });
+      }
+
+      // [PUT] /api/safety/requests/stage2-nfpa — Safety ตรวจแก้ป้าย NFPA และบันทึกไฟล์ PDF ฉบับสมบูรณ์
+      if (path === '/api/safety/requests/stage2-nfpa' && req.method === 'PUT') {
+        if (user.role !== 'safety') return json({ error: 'Forbidden' }, 403);
+        const body: any = await req.json();
+        const reqRow: any = await env.DB.prepare('SELECT * FROM requests WHERE id = ?').bind(body.request_id).first();
+        const chem: any = await env.DB.prepare('SELECT * FROM chemicals WHERE id = ?').bind(reqRow.chemical_id).first();
+
+        const savedPdf = await callAppsScript(env, 'SAVE_GENERATED_DOC', {
+          folderId: chem.drive_folder_id,
+          fileName: `NFPA_${chem.item_number}_${chem.item_name}.pdf`,
+          mimeType: 'application/pdf',
+          fileBase64: body.nfpa_pdf_base64
+        });
+
+        await env.DB.prepare(`
+          UPDATE chemicals SET
+            storage_class = ?, ghs_codes_json = ?, ppe_json = ?, emergency_json = ?,
+            nfpa_health = ?, nfpa_flammability = ?, nfpa_instability = ?, nfpa_special = ?,
+            nfpa_pdf_url = ?, status = 'REGISTERED', updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).bind(
+          body.storage_class, JSON.stringify(body.ghs_codes), JSON.stringify(body.ppe), JSON.stringify(body.emergency),
+          body.nfpa.health, body.nfpa.flammability, body.nfpa.instability, body.nfpa.special,
+          savedPdf.fileUrl, chem.id
+        ).run();
+
+        await env.DB.prepare("UPDATE requests SET status = 'COMPLETED', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+          .bind(body.request_id).run();
+
+        return json({ ok: true, nfpaPdfUrl: savedPdf.fileUrl });
+      }
+
+      // [POST] /api/requests/existing — สั่งซื้อสารเคมีเดิม (โควตาเดิม หรือ ขอเพิ่มปริมาณ)
+      if (path === '/api/requests/existing' && req.method === 'POST') {
+        const body: any = await req.json(); // request_type: 'EXISTING_QUOTA' | 'EXISTING_INCREASE'
+        const chem: any = await env.DB.prepare("SELECT * FROM chemicals WHERE id = ? AND status = 'REGISTERED'").bind(body.chemical_id).first();
+        if (!chem) return json({ error: 'ไม่พบสารเคมีในทะเบียน' }, 404);
+
+        const requestId = `ORD-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
+        const threshold = evaluateStorageThreshold(chem.category, chem.container_size, Number(body.order_qty));
+
+        await env.DB.prepare(`
+          INSERT INTO requests (
+            id, request_type, chemical_id, requester_id, requester_name, requester_email,
+            department, purpose, category, container_size, max_order, unit,
+            total_quantity, exceeds_threshold, threshold_warning, status
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_SAFETY_STAGE1')
+        `).bind(
+          requestId, body.request_type, chem.id, user.id, user.name, user.email,
+          user.dept, body.purpose, chem.category, chem.container_size, body.order_qty, chem.unit,
+          threshold.totalQty, threshold.exceeds, threshold.warning
+        ).run();
+
+        return json({ requestId, threshold });
+      }
+
+      return json({ error: 'Not Found' }, 404);
+    } catch (err: any) {
+      return json({ error: err.message || 'Internal Server Error' }, 500);
+    }
+  }
+};
