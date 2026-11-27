@@ -1,0 +1,17 @@
+name = "chem-register-api"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+FRONTEND_ORIGIN = "https://your-username.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "chem_register_db"
+database_id = "ใส่-UUID-ที่ได้จากคำสั่ง-wrangler-d1-create"
+
+# Secrets ที่ต้องตั้งผ่านคำสั่ง wrangler secret put (ห้ามเขียนลงไฟล์นี้ตรงๆ):
+# - JWT_SECRET
+# - GEMINI_API_KEY
+# - GAS_WEBHOOK_URL
+# - GAS_SHARED_SECRET
