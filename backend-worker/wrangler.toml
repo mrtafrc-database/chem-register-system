@@ -1,4 +1,4 @@
-name = "chem-register-api"
+name = "chem-register-system"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
