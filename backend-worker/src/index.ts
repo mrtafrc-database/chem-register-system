@@ -46,22 +46,40 @@ async function extractSdsWithGemini(env: Env, pdfBase64: string) {
   const emptyFallback = {
     sor_or_1: Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`section_${i + 1}`, ''])),
     ghs_codes: [] as string[],
+    ppe: [] as string[],
     flash_point_c: null as number | null,
     nfpa: { health: null, flammability: null, instability: null, special: null },
-    emergency: { first_aid: '', warning: '', fire: '', spill: '' },
+    emergency: { eye: '', skin: '', ingestion: '', inhalation: '', warning: '', fire: '', spill: '' },
     ai_warning: null as string | null
   };
 
   try {
-    const prompt = `
-คุณคือผู้เชี่ยวชาญด้านความปลอดภัยสารเคมี (EHS) อ่านไฟล์ SDS ที่แนบมานี้และสกัดข้อมูลเป็น JSON ตามเงื่อนไขเคร่งครัด:
-1. แปลและสรุปข้อมูลสำหรับแบบฟอร์ม "สอ.1" ทั้ง 16 หัวข้อ (section_1 ถึง section_16) เป็นภาษาไทยเชิงเทคนิค (คงชื่อสารเคมีและ CAS No. ภาษาอังกฤษไว้ด้วย)
-2. ระบุรหัสสัญลักษณ์ GHS ที่พบในเอกสาร (เช่น ["GHS02", "GHS07"])
-3. ดึงค่า Flash Point เป็นองศาเซลเซียส (ตัวเลขเท่านั้น ถ้าไม่มีใส่ null)
-4. กฎเหล็กสำคัญที่สุดสำหรับ NFPA 704 (health, flammability, instability, special):
-   - ดึงค่ามาเฉพาะกรณีที่มีระบุตัวเลข NFPA 704 ไว้ในเอกสาร SDS อย่างชัดเจนเท่านั้น!
-   - ห้ามประเมินเองหรือแปลงจากค่า GHS เด็ดขาด หากใน SDS ไม่ได้ระบุไว้ ให้ใส่ค่าเป็น null เท่านั้น
-5. สรุปขั้นตอนฉุกเฉินสั้นๆ (first_aid, warning, fire, spill) เป็นภาษาไทยสำหรับใส่ป้ายหน้างาน`;
+    const prompt = `คุณคือผู้เชี่ยวชาญด้านความปลอดภัยสารเคมี (EHS) อ่านไฟล์ SDS ที่แนบมาและตอบกลับเป็น JSON ตามโครงสร้างนี้เท่านั้น ห้ามเปลี่ยนชื่อ key:
+{
+  "sor_or_1": {
+    "section_1": "แปลสรุปข้อ 1 เป็นภาษาไทยเชิงเทคนิค (คงชื่อสาร/CAS ภาษาอังกฤษ)",
+    "section_2": "...", "section_3": "...", "section_4": "...",
+    "section_5": "...", "section_6": "...", "section_7": "...", "section_8": "...",
+    "section_9": "...", "section_10": "...", "section_11": "...", "section_12": "...",
+    "section_13": "...", "section_14": "...", "section_15": "...", "section_16": "..."
+  },
+  "ghs_codes": ["GHS02", "GHS07"],
+  "ppe": ["Safety Glasses/Goggles", "Gloves"],
+  "flash_point_c": null,
+  "nfpa": { "health": null, "flammability": null, "instability": null, "special": null },
+  "emergency": {
+    "eye": "ปฐมพยาบาลเมื่อเข้าตา (ไทย)",
+    "skin": "ปฐมพยาบาลเมื่อถูกผิวหนัง (ไทย)",
+    "ingestion": "ปฐมพยาบาลเมื่อกลืนกิน (ไทย)",
+    "inhalation": "ปฐมพยาบาลเมื่อสูดดม (ไทย)",
+    "warning": "คำเตือน/การจัดเก็บ (ไทย)",
+    "fire": "การดับเพลิง (ไทย)",
+    "spill": "การจัดการเมื่อหกรั่วไหล (ไทย)"
+  }
+}
+กฎเหล็ก:
+- ppe ให้เลือกเฉพาะจาก 4 คำนี้เท่านั้น: "Safety Glasses/Goggles", "Face Shield", "Gloves", "Respirator/Mask"
+- nfpa (health, flammability, instability, special): ดึงมาเฉพาะกรณีมีระบุตัวเลข NFPA 704 ในเอกสาร SDS ชัดเจนเท่านั้น ห้ามเดาหรือแปลงจาก GHS หากไม่มีให้ใส่ null`;
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env.GEMINI_API_KEY}`;
     const res = await fetch(url, {
@@ -78,14 +96,25 @@ async function extractSdsWithGemini(env: Env, pdfBase64: string) {
       })
     });
 
-    if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+    if (!res.ok) {
+      const errTxt = await res.text();
+      throw new Error(`Gemini HTTP ${res.status}: ${errTxt.slice(0, 180)}`);
+    }
     const result: any = await res.json();
     const parsed = JSON.parse(result.candidates[0].content.parts[0].text);
-    return { ...emptyFallback, ...parsed, ai_warning: null };
+    const sor1 = parsed.sor_or_1 || parsed;
+    return {
+      ...emptyFallback,
+      ...parsed,
+      sor_or_1: { ...emptyFallback.sor_or_1, ...sor1 },
+      emergency: { ...emptyFallback.emergency, ...(parsed.emergency || {}) },
+      nfpa: { ...emptyFallback.nfpa, ...(parsed.nfpa || {}) },
+      ai_warning: null
+    };
   } catch (err: any) {
     return {
       ...emptyFallback,
-      ai_warning: `ไม่สามารถสกัดข้อมูลอัตโนมัติจาก SDS ได้ (${err.message}) กรุณากรอกข้อมูลในฟอร์มด้วยตนเอง`
+      ai_warning: `ไม่สามารถสกัดข้อมูลอัตโนมัติจาก SDS ได้ (${err.message})`
     };
   }
 }
@@ -426,6 +455,14 @@ export default {
         ).run();
 
         return json({ requestId, threshold });
+      }
+            // [POST] /api/safety/extract-sds — ให้ AI อ่านไฟล์ SDS ลงฟอร์ม สอ.1 & NFPA ได้ทันที
+      if (path === '/api/safety/extract-sds' && req.method === 'POST') {
+        if (user.role !== 'safety') return json({ error: 'Forbidden' }, 403);
+        const body: any = await req.json();
+        if (!body.sds_base64) return json({ error: 'กรุณาแนบไฟล์ SDS (.pdf)' }, 400);
+        const aiData = await extractSdsWithGemini(env, body.sds_base64);
+        return json(aiData);
       }
 
       return json({ error: 'Not Found' }, 404);
