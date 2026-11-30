@@ -8,7 +8,7 @@ FRONTEND_ORIGIN = "https://your-username.github.io"
 [[d1_databases]]
 binding = "DB"
 database_name = "chem_register_db"
-database_id = "ใส่-UUID-ที่ได้จากคำสั่ง-wrangler-d1-create"
+database_id = "b0effd43-9607-4d7e-9659-22a03d9b767b"
 
 # Secrets ที่ต้องตั้งผ่านคำสั่ง wrangler secret put (ห้ามเขียนลงไฟล์นี้ตรงๆ):
 # - JWT_SECRET
