@@ -102,13 +102,29 @@ async function hashPassword(password: string, saltHex: string): Promise<string> 
   return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+function utf8ToBase64Url(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach(b => (bin += String.fromCharCode(b)));
+  return btoa(bin).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function base64UrlToUtf8(b64url: string): string {
+  const pad = '='.repeat((4 - (b64url.length % 4)) % 4);
+  const bin = atob(b64url.replace(/-/g, '+').replace(/_/g, '/') + pad);
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
 async function signJwt(payload: object, secret: string): Promise<string> {
   const enc = new TextEncoder();
-  const b64 = (obj: object) => btoa(JSON.stringify(obj)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const b64 = (obj: object) => utf8ToBase64Url(JSON.stringify(obj));
   const unsigned = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ ...payload, exp: Date.now() + 86400000 })}`;
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, enc.encode(unsigned));
-  const sigStr = btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  let sigBin = '';
+  new Uint8Array(sig).forEach(b => (sigBin += String.fromCharCode(b)));
+  const sigStr = btoa(sigBin).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
   return `${unsigned}.${sigStr}`;
 }
 
@@ -119,12 +135,14 @@ async function verifyJwt(req: Request, secret: string): Promise<any | null> {
   if (!h || !p || !s) return null;
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
-  const sigBytes = Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const pad = '='.repeat((4 - (s.length % 4)) % 4);
+  const sigBytes = Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + pad), c => c.charCodeAt(0));
   const valid = await crypto.subtle.verify('HMAC', key, sigBytes, enc.encode(`${h}.${p}`));
   if (!valid) return null;
-  const payload = JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/')));
+  const payload = JSON.parse(base64UrlToUtf8(p));
   return payload.exp > Date.now() ? payload : null;
 }
+
 
 // --- 5. Main Worker Router ---
 export default {
