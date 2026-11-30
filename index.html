@@ -1,0 +1,2447 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบลงทะเบียน-สั่งซื้อสารเคมี และสร้างเอกสาร สอ.1 &amp; NFPA 704</title>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #cbd5e1;
+      --border-light: #e2e8f0;
+      --ink: #0f172a;
+      --muted: #475569;
+      --brand: #0066cc;
+      --brand-hover: #0052a3;
+      --brand-soft: #e0f2fe;
+      --accent: #009999;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --warning: #b45309;
+      --warning-soft: #fffbeb;
+      --warning-border: #fde68a;
+      --success: #15803d;
+      --success-soft: #f0fdf4;
+      --success-border: #bbf7d0;
+      --nfpa-blue: #0066ff;
+      --nfpa-red: #ff0000;
+      --nfpa-yellow: #ffff00;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+      --font: "Tahoma", "Leelawadee UI", "Leelawadee", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      font-size: 14px;
+    }
+
+    .hidden { display: none !important; }
+
+    /* Header */
+    .topbar {
+      background: #0f172a;
+      color: #ffffff;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--accent);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 15px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .brand-title h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+    .brand-title p {
+      margin: 0;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .user-area {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .user-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+    }
+    .role-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .role-safety { background: #0ea5e9; color: #fff; }
+    .role-requester { background: #22c55e; color: #fff; }
+
+    /* Container & Layout */
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-light);
+    }
+    .card-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .card-subtitle {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* Navigation Tabs */
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+      border-bottom: 2px solid var(--border-light);
+      padding-bottom: 0;
+    }
+    .nav-tab {
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      padding: 10px 18px;
+      font: inherit;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      margin-bottom: -2px;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .nav-tab:hover { color: var(--brand); }
+    .nav-tab.active {
+      color: var(--brand);
+      border-bottom-color: var(--brand);
+    }
+
+    /* Buttons */
+    .btn {
+      font: inherit;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 9px 16px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+      text-decoration: none;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .btn-primary { background: var(--brand); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--brand-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #166534; }
+    .btn-warning { background: #d97706; color: #fff; }
+    .btn-warning:hover:not(:disabled) { background: #b45309; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: #b91c1c; }
+    .btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--border); }
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-alt); }
+    .btn-ghost { background: transparent; color: #e2e8f0; border-color: rgba(255,255,255,0.25); }
+    .btn-ghost:hover { background: rgba(255,255,255,0.12); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+
+    /* Forms */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .form-group label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .req-star { color: var(--danger); }
+    input[type="text"],
+    input[type="password"],
+    input[type="email"],
+    input[type="number"],
+    input[type="file"],
+    select,
+    textarea {
+      width: 100%;
+      font: inherit;
+      font-size: 14px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.15);
+    }
+    textarea { resize: vertical; min-height: 74px; }
+    .help-text { font-size: 12px; color: var(--muted); }
+
+    /* Alerts */
+    .alert {
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 13px;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .alert-danger { background: var(--danger-soft); border-color: var(--danger-border); color: #991b1b; }
+    .alert-warning { background: var(--warning-soft); border-color: var(--warning-border); color: #92400e; }
+    .alert-success { background: var(--success-soft); border-color: var(--success-border); color: #166534; }
+    .alert-info { background: var(--brand-soft); border-color: #bae6fd; color: #075985; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-pending { background: #fef3c7; color: #92400e; }
+    .badge-revision { background: #ffedd5; color: #9a3412; }
+    .badge-rejected { background: #fee2e2; color: #991b1b; }
+    .badge-maximo { background: #e0e7ff; color: #3730a3; }
+    .badge-nfpa { background: #dbeafe; color: #1e40af; }
+    .badge-completed { background: #dcfce7; color: #166534; }
+    .badge-cat { background: #f1f5f9; color: #334155; border: 1px solid var(--border); }
+    .badge-flam { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+    }
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    table.data-table th {
+      background: var(--surface-alt);
+      text-align: left;
+      padding: 11px 12px;
+      font-weight: 700;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border-light);
+      white-space: nowrap;
+    }
+    table.data-table td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border-light);
+      vertical-align: middle;
+    }
+    table.data-table tbody tr:hover { background: #f8fafc; }
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+    }
+
+    /* Login Card */
+    .login-wrap {
+      max-width: 440px;
+      margin: 48px auto;
+      padding: 0 16px;
+    }
+
+    /* GHS Picker */
+    .ghs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 10px;
+    }
+    .ghs-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      background: #fff;
+      text-align: center;
+      font-size: 12px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .ghs-item:hover { background: var(--surface-alt); }
+    .ghs-item.selected {
+      border-color: var(--danger);
+      background: #fef2f2;
+      box-shadow: 0 0 0 1px var(--danger);
+    }
+    .ghs-item input { margin: 0; }
+
+    /* Section 16 Accordion / Cards */
+    .sor1-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 14px;
+    }
+    .sor1-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .sor1-box label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: var(--ink);
+    }
+
+    /* NFPA Inputs Color Strip */
+    .nfpa-input-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+    .nfpa-pill {
+      border-radius: 8px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+    }
+    .nfpa-pill-blue { border-left: 6px solid var(--nfpa-blue); background: #eff6ff; }
+    .nfpa-pill-red { border-left: 6px solid var(--nfpa-red); background: #fef2f2; }
+    .nfpa-pill-yellow { border-left: 6px solid #eab308; background: #fefce8; }
+    .nfpa-pill-white { border-left: 6px solid #64748b; background: #f8fafc; }
+
+    /* NFPA Printable 1-Page Sheet Preview (matches uploaded PDF) */
+    .nfpa-workspace {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+    @media (min-width: 1080px) {
+      .nfpa-workspace {
+        grid-template-columns: 1fr 560px;
+        align-items: start;
+      }
+    }
+    .nfpa-preview-outer {
+      background: #e2e8f0;
+      padding: 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+    }
+    #nfpaSheetPreview {
+      width: 794px;
+      background: #ffffff;
+      color: #000000;
+      font-family: "Tahoma", sans-serif;
+      padding: 18px;
+      margin: 0 auto;
+      box-shadow: var(--shadow-md);
+      transform-origin: top left;
+    }
+    .nfpa-box-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 8px;
+      table-layout: fixed;
+    }
+    .nfpa-box-table td, .nfpa-box-table th {
+      border: 2px solid #000;
+      padding: 5px 8px;
+      vertical-align: top;
+      word-wrap: break-word;
+    }
+    .nfpa-header-box {
+      border: 2px solid #000;
+      padding: 6px 10px;
+      margin-bottom: 8px;
+      font-size: 16px;
+      line-height: 1.45;
+    }
+    .nfpa-header-row {
+      display: grid;
+      grid-template-columns: 155px 18px 1fr;
+    }
+    .nfpa-title-bar {
+      text-align: center;
+      font-weight: 700;
+      font-size: 18px;
+      background: #ffffff;
+      padding: 4px !important;
+    }
+    .nfpa-num {
+      text-align: center;
+      font-weight: 700;
+      font-size: 17px;
+      vertical-align: middle !important;
+    }
+    .nfpa-lbl {
+      font-weight: 700;
+      font-size: 16px;
+      vertical-align: middle !important;
+    }
+    .nfpa-desc {
+      font-size: 15px;
+      vertical-align: middle !important;
+    }
+    .bg-nfpa-blue { background: #0066ff; color: #ffffff; }
+    .bg-nfpa-red { background: #ff0000; color: #ffffff; }
+    .bg-nfpa-yellow { background: #ffff00; color: #000000; }
+    .bg-nfpa-gray { background: #e7e6e6; color: #000000; }
+
+    .nfpa-mid-head {
+      text-align: center;
+      font-weight: 700;
+      font-size: 15px;
+      padding: 4px !important;
+    }
+    .nfpa-ghs-cell {
+      text-align: center;
+      vertical-align: middle !important;
+      padding: 8px !important;
+    }
+    .nfpa-ghs-list {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+    }
+    .nfpa-qr-cell {
+      text-align: center;
+      vertical-align: middle !important;
+      padding: 6px !important;
+    }
+    .nfpa-ppe-cell {
+      font-size: 14px;
+      line-height: 1.85;
+      padding: 8px 10px !important;
+    }
+    .nfpa-emerg-head {
+      text-align: center;
+      font-weight: 700;
+      font-size: 15px;
+      color: #ff0000;
+      background: #e7e6e6;
+      padding: 4px !important;
+    }
+    .nfpa-emerg-text {
+      font-size: 13px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .nfpa-med-box {
+      text-align: center;
+      padding: 6px !important;
+    }
+    .nfpa-med-title {
+      color: #ff0000;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .nfpa-med-num {
+      font-weight: 700;
+      font-size: 14px;
+      margin-top: 2px;
+    }
+    .nfpa-approve-row {
+      text-align: center;
+      font-weight: 700;
+      font-size: 16px;
+      padding: 10px 8px !important;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-box {
+      background: #fff;
+      border-radius: 12px;
+      max-width: 520px;
+      width: 100%;
+      padding: 24px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .toolbar input, .toolbar select {
+      width: auto;
+      min-width: 180px;
+    }
+    .action-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .divider {
+      height: 1px;
+      background: var(--border-light);
+      margin: 20px 0;
+    }
+  </style>
+<style data-link-removed-style>a[data-link-removed],a[href*="zPythonSafez"]:not([onclick]){pointer-events:none!important;cursor:default!important;opacity:.6}</style></head>
+<body>
+
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand-title">
+      <div class="brand-mark">EHS</div>
+      <div>
+        <h1>ระบบลงทะเบียน-สั่งซื้อสารเคมี และสร้างเอกสาร (สอ.1 &amp; NFPA 704)</h1>
+        <p>Chemical Registration, Approval &amp; Automated Document System</p>
+      </div>
+    </div>
+    <div id="userArea" class="user-area hidden">
+      <div class="user-pill">
+        <span id="userNameLabel">-</span>
+        <span id="userDeptLabel" style="color:#94a3b8;font-size:12px;">-</span>
+        <span id="userRoleBadge" class="role-tag">-</span>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="logoutBtn">ออกจากระบบ</button>
+    </div>
+  </header>
+
+  <!-- LOGIN VIEW -->
+  <main id="loginView" class="login-wrap">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">เข้าสู่ระบบ</h2>
+          <p class="card-subtitle">เชื่อมต่อ Cloudflare Workers API &amp; D1 Database</p>
+        </div>
+      </div>
+
+      <div id="loginAlert" class="alert hidden"></div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="loginUsername">ชื่อผู้ใช้ (Username)</label>
+          <input type="text" id="loginUsername" required autocomplete="username" placeholder="เช่น safety หรือ requester">
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">รหัสผ่าน (Password)</label>
+          <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="กรอกรหัสผ่าน">
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;" id="loginSubmitBtn">เข้าสู่ระบบ</button>
+      </form>
+
+      <div class="divider"></div>
+
+      <details id="bootstrapDetails">
+        <summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--brand);">
+          ตั้งค่าระบบครั้งแรก: สร้างบัญชีเริ่มต้น (Safety + Requester)
+        </summary>
+        <div style="margin-top:12px;">
+          <p class="help-text" style="margin-top:0;">
+            ใช้งานได้ 1 ครั้งเมื่อฐานข้อมูล D1 ยังไม่มีผู้ใช้งาน ระบบจะสร้างบัญชี <b>safety</b> (รหัส: <code>safety1234</code>) และ <b>requester</b> (รหัส: <code>req1234</code>)
+          </p>
+          <div class="form-group">
+            <label for="bootSafetyEmail">อีเมลฝ่าย Safety</label>
+            <input type="email" id="bootSafetyEmail" placeholder="safety@company.com">
+          </div>
+          <div class="form-group">
+            <label for="bootReqEmail">อีเมลผู้ขอ (Requester)</label>
+            <input type="email" id="bootReqEmail" placeholder="requester@company.com">
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="bootstrapBtn" style="width:100%;">
+            สร้างบัญชีเริ่มต้นใน D1
+          </button>
+        </div>
+      </details>
+
+      <div style="margin-top:16px;font-size:12px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span>API: <code id="apiUrlLabel"></code></span>
+        <span id="apiHealthBadge" class="badge badge-cat">กำลังเช็ก API...</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- APP SHELL VIEW -->
+  <main id="appView" class="container hidden">
+    <nav class="nav-tabs" id="mainNav">
+      <button type="button" class="nav-tab active" data-tab="requests">รายการคำขอทั้งหมด</button>
+      <button type="button" class="nav-tab" data-tab="newChem">+ ยื่นขอสารเคมีใหม่</button>
+      <button type="button" class="nav-tab" data-tab="existingChem">สั่งซื้อสารเคมีเดิม</button>
+      <button type="button" class="nav-tab hidden" id="navEditorTab" data-tab="editor">ตรวจเอกสาร สอ.1 / NFPA</button>
+    </nav>
+
+    <div id="globalAlert" class="alert hidden"></div>
+
+    <!-- TAB 1: REQUESTS LIST -->
+    <section id="tab-requests">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">รายการคำขอลงทะเบียนและสั่งซื้อสารเคมี</h2>
+            <p class="card-subtitle" id="requestsSubtitle">ติดตามสถานะคำขอช่วงที่ 1 (สอ.1 / อนุมัติซื้อ) และช่วงที่ 2 (Maximo / ป้าย NFPA 704)</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="refreshRequestsBtn">รีเฟรชข้อมูล</button>
+        </div>
+
+        <div class="toolbar">
+          <input type="text" id="reqSearchInput" placeholder="ค้นหาเลขคำขอ, ชื่อสาร, Item Number...">
+          <select id="reqStatusFilter">
+            <option value="">ทุกสถานะ</option>
+            <option value="PENDING_SAFETY_STAGE1">รอ Safety ตรวจ (ช่วงที่ 1)</option>
+            <option value="APPROVED_WAITING_MAXIMO">อนุมัติแล้ว — รอเลข Maximo</option>
+            <option value="WAITING_SAFETY_NFPA">รอ Safety ออกป้าย NFPA (ช่วงที่ 2)</option>
+            <option value="REVISION_REQUIRED">ตีกลับแก้ไข</option>
+            <option value="REJECTED">ไม่อนุมัติ</option>
+            <option value="COMPLETED">เสร็จสมบูรณ์</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>เลขคำขอ</th>
+                <th>ประเภทคำขอ</th>
+                <th>ชื่อสารเคมี / Maximo</th>
+                <th>กลุ่มสาร (1–4)</th>
+                <th>ปริมาณรวม</th>
+                <th>ผู้ขอ / แผนก</th>
+                <th>สถานะ</th>
+                <th>ดำเนินการ</th>
+              </tr>
+            </thead>
+            <tbody id="requestsTableBody">
+              <tr><td colspan="8" class="empty-state">กำลังโหลดรายการคำขอ...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: NEW CHEMICAL REQUEST -->
+    <section id="tab-newChem" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">ยื่นคำขอขึ้นทะเบียน / สั่งซื้อสารเคมีใหม่ (ช่วงที่ 1)</h2>
+            <p class="card-subtitle">ระบบจะเก็บไฟล์ SDS ลง Google Drive และให้ AI อ่านแปลไทย 16 หัวข้อ สอ.1 อัตโนมัติ (ห้าม AI เดาค่า NFPA)</p>
+          </div>
+        </div>
+
+        <div id="newChemThresholdAlert" class="alert alert-danger hidden"></div>
+
+        <form id="newChemForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="ncName">ชื่อสารเคมี / ชื่อทางการค้า <span class="req-star">*</span></label>
+              <input type="text" id="ncName" required placeholder="เช่น Acerev DPF Cleaner หรือ Bosny Grease Spray">
+            </div>
+            <div class="form-group">
+              <label for="ncCategory">ประเภทสารเคมีเบื้องต้น (1–4) <span class="req-star">*</span></label>
+              <select id="ncCategory" required>
+                <option value="GENERAL">1. General — สารเคมีทั่วไป (ข้าม สอ.1)</option>
+                <option value="HAZARDOUS_CHEMICAL" selected>2. Hazardous chemical — สารเคมีอันตราย (ทำ สอ.1)</option>
+                <option value="HAZARDOUS_SUBSTANCE">3. Hazardous substance — วัตถุอันตราย (ทำ สอ.1)</option>
+                <option value="FLAMMABLE">4. Flammable — สารไวไฟ Flash point &lt; 60 °C (ทำ สอ.1)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="ncPurpose">วัตถุประสงค์การใช้งาน <span class="req-star">*</span></label>
+            <textarea id="ncPurpose" required placeholder="ระบุลักษณะงาน พื้นที่ใช้งาน และเหตุผลในการนำเข้าสารเคมี"></textarea>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="ncContainerSize">Container Size (ขนาดบรรจุต่อหน่วย) <span class="req-star">*</span></label>
+              <input type="number" id="ncContainerSize" step="any" min="0.01" required placeholder="เช่น 1 หรือ 0.5">
+            </div>
+            <div class="form-group">
+              <label for="ncMaxOrder">Maximum Order (จำนวนสั่งซื้อสูงสุด) <span class="req-star">*</span></label>
+              <input type="number" id="ncMaxOrder" step="any" min="1" required placeholder="เช่น 10">
+            </div>
+            <div class="form-group">
+              <label for="ncUnit">Unit (หน่วยนับ) <span class="req-star">*</span></label>
+              <input type="text" id="ncUnit" required placeholder="เช่น L, kg, can, bottle">
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="ncSdsFile">ไฟล์ SDS (.pdf) <span class="req-star">*</span></label>
+              <input type="file" id="ncSdsFile" accept="application/pdf" required>
+              <span class="help-text">ขนาดไฟล์ไม่เกิน 15 MB (ใช้สำหรับให้ AI สกัดข้อมูลและสร้าง QR Code)</span>
+            </div>
+            <div class="form-group">
+              <label for="ncPhotoFile">รูปสารเคมี (.jpg / .png)</label>
+              <input type="file" id="ncPhotoFile" accept="image/*">
+              <span class="help-text">ภาพภาชนะหรือฉลากผลิตภัณฑ์ (ไม่บังคับ)</span>
+            </div>
+            <div class="form-group">
+              <label for="ncExtraDocFile">เอกสารเพิ่มเติม (ใบอนุญาตชนิดที่ 3 / PHA .pdf)</label>
+              <input type="file" id="ncExtraDocFile" accept="application/pdf">
+              <span class="help-text">แนบเพิ่มกรณีเป็นวัตถุอันตรายชนิดที่ 3 หรือปริมาณเกินเกณฑ์ 5 / 20 L/kg</span>
+            </div>
+          </div>
+
+          <div class="action-row" style="margin-top:16px;">
+            <button type="submit" class="btn btn-primary" id="ncSubmitBtn">ส่งคำขอขึ้นทะเบียนสารเคมีใหม่</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 3: EXISTING CHEMICAL ORDER -->
+    <section id="tab-existingChem" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">สั่งซื้อสารเคมีเดิมที่ขึ้นทะเบียนแล้ว</h2>
+            <p class="card-subtitle">เลือกจากทะเบียนสารเคมีที่ออกป้าย NFPA แล้ว เพื่อส่งให้ Safety อนุมัติการสั่งซื้อ</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="refreshChemsBtn">โหลดทะเบียนสารใหม่</button>
+        </div>
+
+        <div id="existingEmptyAlert" class="alert alert-info hidden">
+          ยังไม่มีสารเคมีที่มีสถานะ "ขึ้นทะเบียนแล้ว (REGISTERED)" ในระบบ กรุณายื่นขอสารใหม่และออกป้าย NFPA ให้ครบขั้นตอนก่อน
+        </div>
+
+        <div id="existingThresholdAlert" class="alert alert-danger hidden"></div>
+
+        <form id="existingChemForm">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="exChemSelect">เลือกสารเคมีในทะเบียน <span class="req-star">*</span></label>
+              <select id="exChemSelect" required>
+                <option value="">-- เลือกสารเคมี --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="exRequestType">ประเภทการสั่งซื้อ <span class="req-star">*</span></label>
+              <select id="exRequestType" required>
+                <option value="EXISTING_QUOTA">ซื้อทดแทนในโควตา / พื้นที่จัดเก็บเดิม</option>
+                <option value="EXISTING_INCREASE">ขอเพิ่มปริมาณสูงสุด (Maximum Order) / เพิ่มพื้นที่จัดเก็บใหม่</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="exOrderQty">จำนวนที่ขอสั่งซื้อ <span class="req-star">*</span></label>
+              <input type="number" id="exOrderQty" step="any" min="1" required placeholder="ระบุจำนวน">
+            </div>
+          </div>
+
+          <div id="exChemInfoBox" class="alert alert-info hidden" style="flex-direction:column;gap:4px;"></div>
+
+          <div class="form-group">
+            <label for="exPurpose">วัตถุประสงค์การสั่งซื้อ <span class="req-star">*</span></label>
+            <textarea id="exPurpose" required placeholder="ระบุงานหรือพื้นที่ที่นำสารเคมีไปใช้"></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="exSubmitBtn">ส่งคำขอสั่งซื้อสารเคมีเดิม</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 4: SAFETY REVIEW & DOCUMENT EDITOR (สอ.1 & NFPA 704) -->
+    <section id="tab-editor" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="editorTitle">ตรวจคำขอและจัดทำเอกสาร</h2>
+            <p class="card-subtitle" id="editorSubtitle">-</p>
+          </div>
+          <div class="action-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="backToListBtn">กลับไปหน้ารายการ</button>
+          </div>
+        </div>
+
+        <!-- Request Summary Strip -->
+        <div id="editorMetaBox" class="alert alert-info" style="flex-direction:column;gap:6px;"></div>
+        <div id="editorThresholdBanner" class="alert alert-danger hidden"></div>
+
+        <!-- Mode Switcher for Safety -->
+        <div class="action-row" style="margin-bottom:18px;" id="editorModeBar">
+          <button type="button" class="btn btn-primary btn-sm" id="modeStage1Btn">ช่วงที่ 1: ตรวจคำขอ &amp; แบบ สอ.1 (.docx)</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="modeStage2Btn">ช่วงที่ 2: ป้าย NFPA 704 (.pdf)</button>
+        </div>
+
+        <!-- STAGE 1 PANEL: สอ.1 & Approval -->
+        <div id="stage1Panel">
+          <div id="s1ExistingNotice" class="alert alert-info hidden">
+            รายการนี้เป็น <b>คำขอสั่งซื้อสารเคมีเดิม</b> — ตรวจสอบปริมาณและเกณฑ์จัดเก็บ แล้วกดอนุมัติเพื่อส่งอีเมลสั่งซื้ออัตโนมัติได้ทันที
+          </div>
+
+          <div id="s1NewChemBlock">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="s1Category">ยืนยันประเภทสารเคมี (1–4) โดย Safety</label>
+                <select id="s1Category">
+                  <option value="GENERAL">1. General — สารเคมีทั่วไป (ข้าม สอ.1)</option>
+                  <option value="HAZARDOUS_CHEMICAL">2. Hazardous chemical — สารเคมีอันตราย (ต้องทำ สอ.1)</option>
+                  <option value="HAZARDOUS_SUBSTANCE">3. Hazardous substance — วัตถุอันตราย (ต้องทำ สอ.1)</option>
+                  <option value="FLAMMABLE">4. Flammable — สารไวไฟ &lt; 60 °C (ต้องทำ สอ.1)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="s1BemSdsNo">เลขทะเบียน BEM SDS No. (ถ้ามี)</label>
+                <input type="text" id="s1BemSdsNo" placeholder="ระบุเลข SDS No. จาก BEM">
+              </div>
+            </div>
+
+            <div id="s1GeneralNotice" class="alert alert-success hidden">
+              สารเคมีประเภท <b>1. General (สารเคมีทั่วไป)</b> — ข้ามขั้นตอนการทำแบบ สอ.1 สามารถกดอนุมัติสั่งซื้อเพื่อรอผู้ขออัปเดตเลข Maximo ได้เลย
+            </div>
+
+            <div id="s1SorOr1Block">
+              <h3 style="margin:16px 0 8px;font-size:15px;">ค่า NFPA 704 เบื้องต้น (จาก SDS หรือกรอกโดย Safety)</h3>
+              <div id="s1NfpaMissingAlert" class="alert alert-warning hidden">
+                <strong>ไม่พบตัวเลข NFPA 704 ในไฟล์ SDS (ห้าม AI เดา):</strong> กรุณาให้ Safety ตรวจสอบและกรอกค่าตัวเลข 0–4 ด้วยตนเอง
+              </div>
+              <div class="nfpa-input-row" style="margin-bottom:16px;">
+                <div class="nfpa-pill nfpa-pill-blue">
+                  <label for="s1NfpaHealth" style="font-size:12px;font-weight:700;">Health (สีน้ำเงิน 0–4)</label>
+                  <input type="number" id="s1NfpaHealth" min="0" max="4" placeholder="ว่าง (กรอกเอง)">
+                </div>
+                <div class="nfpa-pill nfpa-pill-red">
+                  <label for="s1NfpaFlam" style="font-size:12px;font-weight:700;">Flammability (สีแดง 0–4)</label>
+                  <input type="number" id="s1NfpaFlam" min="0" max="4" placeholder="ว่าง (กรอกเอง)">
+                </div>
+                <div class="nfpa-pill nfpa-pill-yellow">
+                  <label for="s1NfpaInst" style="font-size:12px;font-weight:700;">Reactivity (สีเหลือง 0–4)</label>
+                  <input type="number" id="s1NfpaInst" min="0" max="4" placeholder="ว่าง (กรอกเอง)">
+                </div>
+                <div class="nfpa-pill nfpa-pill-white">
+                  <label for="s1NfpaSpec" style="font-size:12px;font-weight:700;">Specific (สีขาว)</label>
+                  <input type="text" id="s1NfpaSpec" placeholder="เช่น -, W, OX, COR">
+                </div>
+              </div>
+
+              <h3 style="margin:16px 0 8px;font-size:15px;">สัญลักษณ์ความเป็นอันตราย GHS Pictograms (ติ๊กเลือกเพื่อใส่ในเอกสาร)</h3>
+              <div id="s1GhsPicker" class="ghs-grid" style="margin-bottom:18px;"></div>
+
+              <h3 style="margin:16px 0 8px;font-size:15px;">แบบ สอ.1 — ข้อมูลความปลอดภัย 16 หัวข้อ (แก้ไขได้ทุกช่อง)</h3>
+              <div id="s1SectionsContainer" class="sor1-grid"></div>
+
+              <div class="divider"></div>
+              <h3 style="margin:0 0 10px;font-size:15px;">ข้อมูลผู้ลงนามและสถานประกอบการ (ท้ายแบบ สอ.1)</h3>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label for="s1SignerName">ชื่อ จป. ผู้ลงนาม</label>
+                  <input type="text" id="s1SignerName" value="นางสาวพัสวี ตันมงคลกาญจน">
+                </div>
+                <div class="form-group">
+                  <label for="s1SignerTitle">ตำแหน่ง</label>
+                  <input type="text" id="s1SignerTitle" value="เจ้าหน้าที่ความปลอดภัยระดับวิชาชีพ">
+                </div>
+                <div class="form-group">
+                  <label for="s1SignerEmail">E-mail</label>
+                  <input type="text" id="s1SignerEmail" value="Pasawee.tanmongkonkanjana@siemens.com">
+                </div>
+                <div class="form-group">
+                  <label for="s1CompanyName">ชื่อบริษัท / ที่อยู่ / โทรศัพท์</label>
+                  <input type="text" id="s1CompanyName" value="บริษัท ซีเมนส์ โมบิลิตี้ จำกัด อาคารชาญอิสสระทาวเวอร์ 2 ชั้นที่ 28 2922/300-303 ถนนเพชรบุรีตัดใหม่ แขวงบางกะปิ เขตห้วยขวาง กรุงเทพฯ 10310 โทรศัพท์ 02-615-8241">
+                </div>
+              </div>
+
+              <div class="action-row" style="margin-top:12px;">
+                <button type="button" class="btn btn-primary" id="downloadSor1Btn">Generate &amp; ดาวน์โหลด สอ.1 (.docx)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Decision Area -->
+          <div id="s1DecisionArea">
+            <h3 style="margin:0 0 8px;font-size:15px;">ผลการพิจารณาโดย Safety (ส่งอีเมลแจ้งผู้ขออัตโนมัติ)</h3>
+            <div class="form-group">
+              <label for="s1ReviewNote">หมายเหตุ / เหตุผล (บังคับกรอกกรณีตีกลับแก้ไข หรือ ไม่อนุมัติ)</label>
+              <textarea id="s1ReviewNote" placeholder="ระบุหมายเหตุถึงผู้ขอ เช่น เอกสาร SDS เก่าเกินเกณฑ์ หรือ ข้อควรระวังในการจัดเก็บ"></textarea>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn btn-success" id="btnApproveStage1">อนุมัติสั่งซื้อ &amp; ส่งอีเมล (APPROVE)</button>
+              <button type="button" class="btn btn-warning" id="btnRevisionStage1">ส่งกลับแก้ไข (REVISION)</button>
+              <button type="button" class="btn btn-danger" id="btnRejectStage1">ไม่อนุมัติ (REJECT)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STAGE 2 PANEL: NFPA 704 1-Page PDF Editor & Preview -->
+        <div id="stage2Panel" class="hidden">
+          <div id="s2NfpaMissingAlert" class="alert alert-warning hidden">
+            <strong>ยังไม่พบตัวเลข NFPA 704:</strong> กรุณากรอกค่าตัวเลข Health / Flammability / Reactivity (0–4) ด้วยตนเองก่อนออกป้าย
+          </div>
+
+          <div class="nfpa-workspace">
+            <!-- Left: Form Controls -->
+            <div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label for="n2SdsName">SDS name</label>
+                  <input type="text" id="n2SdsName">
+                </div>
+                <div class="form-group">
+                  <label for="n2ItemName">Item name (Maximo)</label>
+                  <input type="text" id="n2ItemName">
+                </div>
+                <div class="form-group">
+                  <label for="n2ItemNumber">Item Number (Maximo)</label>
+                  <input type="text" id="n2ItemNumber">
+                </div>
+              </div>
+
+              <div class="nfpa-input-row" style="margin-bottom:12px;">
+                <div class="nfpa-pill nfpa-pill-blue">
+                  <label for="n2Health" style="font-size:12px;font-weight:700;">Health (0–4)</label>
+                  <input type="number" id="n2Health" min="0" max="4" placeholder="-">
+                  <input type="text" id="n2HealthDesc" style="margin-top:6px;font-size:12px;" placeholder="คำอธิบายอันตรายต่อสุขภาพ">
+                </div>
+                <div class="nfpa-pill nfpa-pill-red">
+                  <label for="n2Flam" style="font-size:12px;font-weight:700;">Flammability (0–4)</label>
+                  <input type="number" id="n2Flam" min="0" max="4" placeholder="-">
+                  <input type="text" id="n2FlamDesc" style="margin-top:6px;font-size:12px;" placeholder="คำอธิบายความไวไฟ">
+                </div>
+                <div class="nfpa-pill nfpa-pill-yellow">
+                  <label for="n2React" style="font-size:12px;font-weight:700;">Reactivity (0–4)</label>
+                  <input type="number" id="n2React" min="0" max="4" placeholder="-">
+                  <input type="text" id="n2ReactDesc" style="margin-top:6px;font-size:12px;" placeholder="คำอธิบายความไวต่อปฏิกิริยา">
+                </div>
+                <div class="nfpa-pill nfpa-pill-white">
+                  <label for="n2Spec" style="font-size:12px;font-weight:700;">Specific</label>
+                  <input type="text" id="n2Spec" placeholder="-">
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-group">
+                  <label for="n2StorageClass">ประเภทสาร (Storage Class — TRGS 510)</label>
+                  <select id="n2StorageClass">
+                    <option value="">-- เลือกประเภทสาร --</option>
+                    <option value="2A | ก๊าซอัด ก๊าซเหลว หรือก๊าซละลายภายใต้ความดัน">2A | ก๊าซอัด ก๊าซเหลว หรือก๊าซละลายภายใต้ความดัน</option>
+                    <option value="2B | ละอองลอย (Aerosols)">2B | ละอองลอย (Aerosols)</option>
+                    <option value="3 | ของเหลวไวไฟ (Flammable liquids)">3 | ของเหลวไวไฟ (Flammable liquids)</option>
+                    <option value="4.1B | ของแข็งไวไฟ">4.1B | ของแข็งไวไฟ</option>
+                    <option value="5.1B | สารออกซิไดซ์">5.1B | สารออกซิไดซ์</option>
+                    <option value="6.1C | ของเหลว/ของแข็งที่เป็นพิษและติดไฟได้">6.1C | ของเหลว/ของแข็งที่เป็นพิษและติดไฟได้</option>
+                    <option value="8A | สารกัดกร่อนที่ติดไฟได้">8A | สารกัดกร่อนที่ติดไฟได้</option>
+                    <option value="8B | สารกัดกร่อนที่ไม่ติดไฟ">8B | สารกัดกร่อนที่ไม่ติดไฟ</option>
+                    <option value="10 | ของเหลวติดไฟ ที่มีความหนืด">10 | ของเหลวติดไฟ ที่มีความหนืด</option>
+                    <option value="11 | ของแข็งติดไฟได้">11 | ของแข็งติดไฟได้</option>
+                    <option value="12 | ของเหลวไม่ติดไฟ">12 | ของเหลวไม่ติดไฟ</option>
+                    <option value="13 | ของแข็งไม่ติดไฟ">13 | ของแข็งไม่ติดไฟ</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="n2StorageCustom">หรือพิมพ์รหัส | ประเภทเอง</label>
+                  <input type="text" id="n2StorageCustom" placeholder="เช่น 10 | ของเหลวติดไฟ ที่มีความหนืด">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label>GHS SYMBOL (ติ๊กเลือกเพื่อแสดงบนป้าย NFPA)</label>
+                <div id="n2GhsPicker" class="ghs-grid"></div>
+              </div>
+
+              <div class="form-group">
+                <label>PPE (อุปกรณ์ป้องกันส่วนบุคคล 4 รายการ)</label>
+                <div class="action-row" style="gap:16px;padding:8px 0;">
+                  <label style="font-weight:400;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="n2-ppe" value="Safety Glasses/Goggles"> Safety Glasses/Goggles</label>
+                  <label style="font-weight:400;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="n2-ppe" value="Face Shield"> Face Shield</label>
+                  <label style="font-weight:400;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="n2-ppe" value="Gloves"> Gloves</label>
+                  <label style="font-weight:400;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="n2-ppe" value="Respirator/Mask"> Respirator/Mask</label>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-group">
+                  <label for="n2FirstAidEye">FIRST AID — EYE</label>
+                  <textarea id="n2FirstAidEye" style="min-height:60px;"></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="n2FirstAidSkin">FIRST AID — SKIN</label>
+                  <textarea id="n2FirstAidSkin" style="min-height:60px;"></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="n2FirstAidIngestion">FIRST AID — INGESTION</label>
+                  <textarea id="n2FirstAidIngestion" style="min-height:60px;"></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="n2FirstAidInhalation">FIRST AID — INHALATION</label>
+                  <textarea id="n2FirstAidInhalation" style="min-height:60px;"></textarea>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-group">
+                  <label for="n2Warning">WARNING !</label>
+                  <textarea id="n2Warning" style="min-height:64px;"></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="n2Fire">FIRE</label>
+                  <textarea id="n2Fire" style="min-height:64px;"></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="n2Spill">SPILL AND LEAK</label>
+                  <textarea id="n2Spill" style="min-height:64px;"></textarea>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-group">
+                  <label for="n2EmergencyNumbers">MEDICAL EMERGENCY NUMBERS</label>
+                  <input type="text" id="n2EmergencyNumbers" value="MMC IBL : 182370, MMC BLE : 186057, FRC : 0-2615-8272, Safety : 0-2615-8244, 8217">
+                </div>
+                <div class="form-group">
+                  <label for="n2ApprovedBy">Approved by Safety (Name/Date)</label>
+                  <input type="text" id="n2ApprovedBy" placeholder="เว้นว่างสำหรับเซ็น หรือพิมพ์ชื่อ/วันที่">
+                </div>
+              </div>
+
+              <div class="action-row" style="margin-top:12px;">
+                <button type="button" class="btn btn-primary" id="downloadNfpaBtn">Generate &amp; ดาวน์โหลด NFPA (.pdf)</button>
+                <button type="button" class="btn btn-success" id="saveNfpaCompleteBtn">บันทึกไฟล์เข้า Drive &amp; ปิดงาน (Complete)</button>
+              </div>
+            </div>
+
+            <!-- Right: Live 1-Page NFPA Preview -->
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <strong style="font-size:13px;">ตัวอย่างป้าย NFPA 704 (A4 — 1 หน้า)</strong>
+                <span class="help-text">QR Code ชี้ไปที่ไฟล์ SDS บน Google Drive</span>
+              </div>
+              <div class="nfpa-preview-outer">
+                <div id="nfpaSheetPreview">
+                  <div class="nfpa-header-box">
+                    <div class="nfpa-header-row"><strong>SDS name</strong><span>:</span><span id="pvSdsName">-</span></div>
+                    <div class="nfpa-header-row"><strong>Item name</strong><span>:</span><span id="pvItemName">-</span></div>
+                    <div class="nfpa-header-row"><strong>Item Number</strong><span>:</span><span id="pvItemNumber">-</span></div>
+                  </div>
+
+                  <table class="nfpa-box-table">
+                    <colgroup>
+                      <col style="width:10%;">
+                      <col style="width:24%;">
+                      <col style="width:66%;">
+                    </colgroup>
+                    <tr>
+                      <th colspan="3" class="nfpa-title-bar">NFPA</th>
+                    </tr>
+                    <tr class="bg-nfpa-blue">
+                      <td class="nfpa-num" id="pvHealth">-</td>
+                      <td class="nfpa-lbl">Health</td>
+                      <td class="nfpa-desc" id="pvHealthDesc">-</td>
+                    </tr>
+                    <tr class="bg-nfpa-red">
+                      <td class="nfpa-num" id="pvFlam">-</td>
+                      <td class="nfpa-lbl">Flammability</td>
+                      <td class="nfpa-desc" id="pvFlamDesc">-</td>
+                    </tr>
+                    <tr class="bg-nfpa-yellow">
+                      <td class="nfpa-num" id="pvReact">-</td>
+                      <td class="nfpa-lbl">Reactivity</td>
+                      <td class="nfpa-desc" id="pvReactDesc">-</td>
+                    </tr>
+                    <tr>
+                      <td class="nfpa-num" id="pvSpec">-</td>
+                      <td class="nfpa-lbl">Specific</td>
+                      <td class="nfpa-desc" id="pvSpecDesc">-</td>
+                    </tr>
+                    <tr>
+                      <td class="nfpa-num" id="pvClassCode">-</td>
+                      <td class="nfpa-lbl">ประเภท</td>
+                      <td class="nfpa-desc" id="pvClassDesc">-</td>
+                    </tr>
+                  </table>
+
+                  <table class="nfpa-box-table">
+                    <colgroup>
+                      <col style="width:40%;">
+                      <col style="width:22%;">
+                      <col style="width:38%;">
+                    </colgroup>
+                    <tr>
+                      <th class="nfpa-mid-head">GHS SYMBOL</th>
+                      <th class="nfpa-mid-head">QR CODE</th>
+                      <th class="nfpa-mid-head">PPE</th>
+                    </tr>
+                    <tr>
+                      <td class="nfpa-ghs-cell"><div id="pvGhsList" class="nfpa-ghs-list">-</div></td>
+                      <td class="nfpa-qr-cell"><div id="pvQrBox"></div></td>
+                      <td class="nfpa-ppe-cell" id="pvPpeList"></td>
+                    </tr>
+                  </table>
+
+                  <table class="nfpa-box-table">
+                    <colgroup>
+                      <col style="width:52%;">
+                      <col style="width:48%;">
+                    </colgroup>
+                    <tr>
+                      <th colspan="2" class="nfpa-title-bar">EMERGENCY PROCEDURES</th>
+                    </tr>
+                    <tr>
+                      <th class="nfpa-emerg-head">FIRST AID</th>
+                      <th class="nfpa-emerg-head">WARNING !</th>
+                    </tr>
+                    <tr>
+                      <td rowspan="5" style="padding:0;">
+                        <div style="padding:6px 8px;border-bottom:1.5px solid #000;min-height:85px;">
+                          <div class="nfpa-emerg-text"><strong>EYE :</strong> <span id="pvEye">-</span></div>
+                        </div>
+                        <div style="padding:6px 8px;border-bottom:1.5px solid #000;min-height:85px;">
+                          <div class="nfpa-emerg-text"><strong>SKIN :</strong> <span id="pvSkin">-</span></div>
+                        </div>
+                        <div style="padding:6px 8px;border-bottom:1.5px solid #000;min-height:70px;">
+                          <div class="nfpa-emerg-text"><strong>INGESTION :</strong> <span id="pvIngestion">-</span></div>
+                        </div>
+                        <div style="padding:6px 8px;min-height:70px;">
+                          <div class="nfpa-emerg-text"><strong>INHALATION :</strong> <span id="pvInhalation">-</span></div>
+                        </div>
+                      </td>
+                      <td style="min-height:110px;">
+                        <div class="nfpa-emerg-text" id="pvWarning">-</div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th class="nfpa-emerg-head">FIRE</th>
+                    </tr>
+                    <tr>
+                      <td style="min-height:85px;">
+                        <div class="nfpa-emerg-text" id="pvFire">-</div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th class="nfpa-emerg-head">SPILL AND LEAK</th>
+                    </tr>
+                    <tr>
+                      <td style="min-height:90px;">
+                        <div class="nfpa-emerg-text" id="pvSpill">-</div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td colspan="2" class="nfpa-med-box">
+                        <div class="nfpa-med-title">MEDICAL EMERGENCY NUMBERS</div>
+                        <div class="nfpa-med-num" id="pvMedNumbers">-</div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td colspan="2" class="nfpa-approve-row">
+                        Approved by Safety (Name/Date) <span id="pvApprovedBy" style="display:inline-block;min-width:260px;border-bottom:2px solid #000;text-align:center;"></span>
+                      </td>
+                    </tr>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MAXIMO UPDATE MODAL (Stage 2 Trigger by Requester) -->
+  <div id="maximoModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 style="margin:0 0 6px;">อัปเดตเลข Maximo (ช่วงที่ 2)</h3>
+      <p class="help-text" style="margin-top:0;">เมื่อกรอก Item Name และ Item Number ระบบจะเปลี่ยนชื่อโฟลเดอร์ใน Google Drive และแจ้ง Safety ให้ออกป้าย NFPA 704</p>
+      <form id="maximoForm">
+        <input type="hidden" id="mxRequestId">
+        <div class="form-group">
+          <label for="mxItemName">Item Name (จาก Maximo) <span class="req-star">*</span></label>
+          <input type="text" id="mxItemName" required placeholder="เช่น Diesel additive for LOCO 89">
+        </div>
+        <div class="form-group">
+          <label for="mxItemNumber">Item Number (จาก Maximo) <span class="req-star">*</span></label>
+          <input type="text" id="mxItemNumber" required placeholder="เช่น MCBL1004073">
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="closeMaximoModalBtn">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary" id="saveMaximoBtn">บันทึกเลข Maximo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- REQUEST DETAIL MODAL (For Requester / View-Only) -->
+  <div id="detailModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:620px;">
+      <h3 style="margin:0 0 12px;" id="detailModalTitle">รายละเอียดคำขอ</h3>
+      <div id="detailModalBody" style="font-size:13px;line-height:1.7;"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" id="closeDetailModalBtn">ปิดหน้าต่าง</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'https://chem-register-system.mrtafrc.workers.dev';
+
+    // --- State ---
+    let authToken = null;
+    let currentUser = null;
+    let allRequests = [];
+    let registeredChemicals = [];
+    let activeRequest = null;
+
+    // --- Constants ---
+    const CATEGORY_LABELS = {
+      GENERAL: '1. General (ทั่วไป)',
+      HAZARDOUS_CHEMICAL: '2. Hazardous chemical',
+      HAZARDOUS_SUBSTANCE: '3. Hazardous substance',
+      FLAMMABLE: '4. Flammable (< 60 °C)'
+    };
+
+    const STATUS_MAP = {
+      PENDING_SAFETY_STAGE1: { text: 'รอ Safety ตรวจ (ช่วงที่ 1)', cls: 'badge-pending' },
+      REVISION_REQUIRED: { text: 'ตีกลับแก้ไข', cls: 'badge-revision' },
+      REJECTED: { text: 'ไม่อนุมัติ', cls: 'badge-rejected' },
+      APPROVED_WAITING_MAXIMO: { text: 'อนุมัติแล้ว — รอเลข Maximo', cls: 'badge-maximo' },
+      WAITING_SAFETY_NFPA: { text: 'รอ Safety ออกป้าย NFPA', cls: 'badge-nfpa' },
+      COMPLETED: { text: 'เสร็จสมบูรณ์', cls: 'badge-completed' }
+    };
+
+    const SOR1_SECTIONS = [
+      { key: 'section_1', label: '1. ข้อมูลเกี่ยวกับสารเคมีอันตราย (Identification)' },
+      { key: 'section_2', label: '2. การบ่งชี้ความเป็นอันตราย (Hazards Identification)' },
+      { key: 'section_3', label: '3. องค์ประกอบและข้อมูลเกี่ยวกับส่วนผสม (Composition / Ingredients)' },
+      { key: 'section_4', label: '4. มาตรการปฐมพยาบาล (First Aid Measures)' },
+      { key: 'section_5', label: '5. มาตรการผจญเพลิง (Fire Fighting Measures)' },
+      { key: 'section_6', label: '6. มาตรการจัดการเมื่อมีการหก รั่วไหล (Accidental Release Measures)' },
+      { key: 'section_7', label: '7. การขนถ่าย เคลื่อนย้าย และการจัดเก็บ (Handling and Storage)' },
+      { key: 'section_8', label: '8. การควบคุมการรับสัมผัสและการป้องกันส่วนบุคคล (Exposure Controls / PPE)' },
+      { key: 'section_9', label: '9. คุณสมบัติทางกายภาพและทางเคมี (Physical and Chemical Properties)' },
+      { key: 'section_10', label: '10. ความเสถียร และการไวต่อปฏิกิริยา (Stability and Reactivity)' },
+      { key: 'section_11', label: '11. ข้อมูลด้านพิษวิทยา (Toxicological Information)' },
+      { key: 'section_12', label: '12. ข้อมูลผลกระทบต่อระบบนิเวศน์ (Ecological Information)' },
+      { key: 'section_13', label: '13. ข้อพิจารณาในการกำจัด (Disposal Considerations)' },
+      { key: 'section_14', label: '14. ข้อมูลเกี่ยวกับการขนส่ง (Transport Information)' },
+      { key: 'section_15', label: '15. ข้อมูลเกี่ยวกับกฎ ระเบียบ ข้อบังคับ (Regulatory Information)' },
+      { key: 'section_16', label: '16. ข้อมูลอื่นๆ (Other Information)' }
+    ];
+
+    const NFPA_DESC = {
+      health: {
+        0: 'อันตรายปกติ (ไม่มีอันตรายพิเศษ)',
+        1: 'อันตรายเล็กน้อย อาจระคายเคือง',
+        2: 'อันตรายปานกลาง อาจเกิดอันตราย หากสูดหายใจเข้าไป',
+        3: 'อันตรายสูง อาจบาดเจ็บรุนแรงหรือชั่วคราว',
+        4: 'อันตรายร้ายแรงถึงชีวิต'
+      },
+      flammability: {
+        0: 'ไม่ติดไฟ',
+        1: 'ต้องได้รับความร้อนสูงก่อนติดไฟ (จุดวาบไฟ > 93 °C)',
+        2: 'จุดวาบไฟ ต่ำกว่า 93 องศาเซลเซียส',
+        3: 'ไวไฟสูง จุดวาบไฟ ต่ำกว่า 37.8 องศาเซลเซียส',
+        4: 'ไวไฟอย่างยิ่ง จุดวาบไฟ ต่ำกว่า 22.8 องศาเซลเซียส'
+      },
+      reactivity: {
+        0: 'ไม่ไวต่อการเกิดปฏิกิริยา',
+        1: 'ไม่เสถียรเมื่อได้รับความร้อนหรือความดันสูง',
+        2: 'เกิดปฏิกิริยาเคมีรุนแรงได้เมื่อได้รับความร้อน/น้ำ',
+        3: 'อาจระเบิดได้เมื่อได้รับแรงกระแทกหรือความร้อน',
+        4: 'ระเบิดได้ง่ายที่อุณหภูมิและความดันปกติ'
+      }
+    };
+
+    const GHS_LIST = [
+      { code: 'GHS01', name: 'วัตถุระเบิด', icon: '<circle cx="50" cy="54" r="11" fill="#000"/><path d="M50 22 L54 40 M72 34 L58 46 M76 58 L62 56 M30 34 L42 46 M26 58 L38 56 M50 78 L50 66" stroke="#000" stroke-width="4" stroke-linecap="round"/>' },
+      { code: 'GHS02', name: 'สารไวไฟ', icon: '<path d="M50 24 C44 38 35 44 37 58 C38 66 44 70 50 70 C58 70 64 64 63 54 C62 45 56 42 54 32 C53 38 50 42 48 40 C48 34 50 28 50 24 Z" fill="#000"/><rect x="33" y="72" width="34" height="4" fill="#000"/>' },
+      { code: 'GHS03', name: 'สารออกซิไดซ์', icon: '<circle cx="50" cy="58" r="12" fill="none" stroke="#000" stroke-width="5"/><path d="M50 24 C45 34 42 38 44 46 C46 43 49 44 50 48 C52 44 56 44 57 46 C59 38 54 32 50 24 Z" fill="#000"/><rect x="33" y="73" width="34" height="4" fill="#000"/>' },
+      { code: 'GHS04', name: 'ก๊าซภายใต้ความดัน', icon: '<rect x="27" y="45" width="36" height="14" rx="7" transform="rotate(-20 45 52)" fill="#000"/><rect x="60" y="41" width="12" height="6" rx="2" transform="rotate(-20 66 44)" fill="#000"/>' },
+      { code: 'GHS05', name: 'สารกัดกร่อน', icon: '<rect x="28" y="34" width="14" height="6" transform="rotate(28 35 37)" fill="#000"/><rect x="58" y="34" width="14" height="6" transform="rotate(-28 65 37)" fill="#000"/><rect x="26" y="62" width="20" height="7" fill="#000"/><path d="M54 64 Q64 60 72 65 L72 70 L54 70 Z" fill="#000"/><circle cx="38" cy="52" r="2.5" fill="#000"/><circle cx="62" cy="52" r="2.5" fill="#000"/>' },
+      { code: 'GHS06', name: 'ความเป็นพิษเฉียบพลัน', icon: '<circle cx="50" cy="42" r="12" fill="#000"/><circle cx="45" cy="41" r="2.5" fill="#fff"/><circle cx="55" cy="41" r="2.5" fill="#fff"/><path d="M32 68 L68 54 M32 54 L68 68" stroke="#000" stroke-width="5" stroke-linecap="round"/>' },
+      { code: 'GHS07', name: 'ระคายเคือง/อันตราย', icon: '<path d="M46 28 L54 28 L52 57 L48 57 Z" fill="#000"/><circle cx="50" cy="68" r="5" fill="#000"/>' },
+      { code: 'GHS08', name: 'อันตรายต่อสุขภาพ', icon: '<circle cx="50" cy="34" r="9" fill="#000"/><path d="M32 68 C32 52 40 46 50 46 C60 46 68 52 68 68 Z" fill="#000"/><polygon points="50,47 53,55 61,55 55,60 57,68 50,63 43,68 45,60 39,55 47,55" fill="#fff"/>' },
+      { code: 'GHS09', name: 'อันตรายต่อสิ่งแวดล้อม', icon: '<path d="M40 66 L40 38 M40 46 L31 38 M40 48 L48 41" stroke="#000" stroke-width="3.5" stroke-linecap="round"/><ellipse cx="60" cy="58" rx="9" ry="5" fill="#000"/><polygon points="69,58 75,53 75,63" fill="#000"/><line x1="28" y1="68" x2="72" y2="68" stroke="#000" stroke-width="3"/>' }
+    ];
+
+    function ghsSvg(code, size = 54) {
+      const item = GHS_LIST.find(g => g.code === code);
+      const inner = item ? item.icon : '';
+      return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <polygon points="50,4 96,50 50,96 4,50" fill="#ffffff" stroke="#ff0000" stroke-width="7"/>
+        ${inner}
+      </svg>`;
+    }
+
+    // --- Helpers ---
+    const $ = id => document.getElementById(id);
+
+    function showAlert(el, msg, type = 'info') {
+      el.className = `alert alert-${type}`;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+    function hideAlert(el) {
+      el.classList.add('hidden');
+      el.textContent = '';
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function safeJsonParse(str, fallback) {
+      try { return str ? JSON.parse(str) : fallback; } catch { return fallback; }
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || '');
+          const idx = result.indexOf(',');
+          resolve(idx >= 0 ? result.slice(idx + 1) : result);
+        };
+        reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ได้'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function evaluateThresholdClient(category, containerSize, maxOrder) {
+      const total = Number((Number(containerSize || 0) * Number(maxOrder || 0)).toFixed(2));
+      if (category === 'FLAMMABLE' && total > 5) {
+        return {
+          total,
+          exceeds: true,
+          warning: `ปริมาณรวม ${total} เกินเกณฑ์สารไวไฟ (> 5 L/kg): ต้องจัดเก็บใน Dangerous Goods Store และต้องแนบเอกสารประเมินความเสี่ยง (PHA)`
+        };
+      }
+      if ((category === 'HAZARDOUS_CHEMICAL' || category === 'HAZARDOUS_SUBSTANCE') && total > 20) {
+        return {
+          total,
+          exceeds: true,
+          warning: `ปริมาณรวม ${total} เกินเกณฑ์สารอันตราย (> 20 L/kg): ต้องจัดเก็บใน Dangerous Goods Store และต้องแนบเอกสารประเมินความเสี่ยง (PHA)`
+        };
+      }
+      return { total, exceeds: false, warning: '' };
+    }
+
+    async function apiFetch(path, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+      let res;
+      try {
+        res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+      } catch (err) {
+        throw new Error('ไม่สามารถเชื่อมต่อ API ได้ (หากกำลังเปิดในหน้า Preview ให้ดาวน์โหลดไฟล์นี้ไปวางบน GitHub Pages เพื่อผ่านสิทธิ์ CORS)');
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401 && path !== '/api/auth/login') {
+          logout();
+        }
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    // --- Session ---
+    function saveSession(token, user) {
+      authToken = token;
+      currentUser = user;
+      try {
+        localStorage.setItem('chem_token', token);
+        localStorage.setItem('chem_user', JSON.stringify(user));
+      } catch {}
+    }
+
+    function loadSession() {
+      try {
+        const t = localStorage.getItem('chem_token');
+        const u = localStorage.getItem('chem_user');
+        if (t && u) {
+          authToken = t;
+          currentUser = JSON.parse(u);
+          return true;
+        }
+      } catch {}
+      return false;
+    }
+
+    function logout() {
+      authToken = null;
+      currentUser = null;
+      try {
+        localStorage.removeItem('chem_token');
+        localStorage.removeItem('chem_user');
+      } catch {}
+      $('appView').classList.add('hidden');
+      $('userArea').classList.add('hidden');
+      $('loginView').classList.remove('hidden');
+    }
+
+    // --- Init UI Components ---
+    function renderGhsPicker(containerId, selectedCodes = [], onChangeCb = null) {
+      const box = $(containerId);
+      box.innerHTML = GHS_LIST.map(g => {
+        const checked = selectedCodes.includes(g.code);
+        return `
+          <label class="ghs-item ${checked ? 'selected' : ''}">
+            ${ghsSvg(g.code, 44)}
+            <div><input type="checkbox" value="${g.code}" ${checked ? 'checked' : ''}> <strong>${g.code}</strong></div>
+            <div style="color:var(--muted);font-size:11px;">${g.name}</div>
+          </label>
+        `;
+      }).join('');
+      box.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          cb.closest('.ghs-item').classList.toggle('selected', cb.checked);
+          if (onChangeCb) onChangeCb();
+        });
+      });
+    }
+
+    function getCheckedGhs(containerId) {
+      return [...$(containerId).querySelectorAll('input[type="checkbox"]:checked')].map(el => el.value);
+    }
+
+    function buildSor1Inputs() {
+      const box = $('s1SectionsContainer');
+      box.innerHTML = SOR1_SECTIONS.map(sec => `
+        <div class="sor1-box">
+          <label for="s1_${sec.key}">${sec.label}</label>
+          <textarea id="s1_${sec.key}" rows="3" placeholder="กรอกหรือตรวจแก้ข้อมูลข้อนี้..."></textarea>
+        </div>
+      `).join('');
+    }
+
+    // --- Navigation ---
+    function switchTab(tabName) {
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabName);
+      });
+      ['requests', 'newChem', 'existingChem', 'editor'].forEach(t => {
+        $(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+      });
+      hideAlert($('globalAlert'));
+      if (tabName === 'requests') loadRequests();
+      if (tabName === 'existingChem') loadChemicals();
+    }
+
+    // --- Enter App ---
+    function enterApp() {
+      $('loginView').classList.add('hidden');
+      $('appView').classList.remove('hidden');
+      $('userArea').classList.remove('hidden');
+      $('userNameLabel').textContent = currentUser.name;
+      $('userDeptLabel').textContent = `(${currentUser.department})`;
+      const roleBadge = $('userRoleBadge');
+      roleBadge.textContent = currentUser.role === 'safety' ? 'SAFETY (EHS)' : 'REQUESTER';
+      roleBadge.className = `role-tag ${currentUser.role === 'safety' ? 'role-safety' : 'role-requester'}`;
+      $('navEditorTab').classList.add('hidden');
+      switchTab('requests');
+    }
+
+    // --- Health Check ---
+    async function checkApiHealth() {
+      $('apiUrlLabel').textContent = API_BASE;
+      const badge = $('apiHealthBadge');
+      try {
+        const res = await fetch(`${API_BASE}/`);
+        const data = await res.json();
+        if (data && data.status === 'running') {
+          badge.textContent = 'API ออนไลน์พร้อมใช้งาน';
+          badge.className = 'badge badge-completed';
+          return;
+        }
+      } catch {}
+      badge.textContent = 'รอเชื่อมต่อบน GitHub Pages (CORS)';
+      badge.className = 'badge badge-pending';
+    }
+
+    // --- Load Requests ---
+    async function loadRequests() {
+      const tbody = $('requestsTableBody');
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">กำลังโหลดรายการคำขอ...</td></tr>';
+      try {
+        const data = await apiFetch('/api/requests');
+        allRequests = data.requests || [];
+        renderRequestsTable();
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color:var(--danger);">${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    function renderRequestsTable() {
+      const tbody = $('requestsTableBody');
+      const q = $('reqSearchInput').value.trim().toLowerCase();
+      const statusF = $('reqStatusFilter').value;
+
+      const filtered = allRequests.filter(r => {
+        if (statusF && r.status !== statusF) return false;
+        if (q) {
+          const hay = `${r.id} ${r.chemical_name} ${r.item_name || ''} ${r.item_number || ''} ${r.requester_name} ${r.department}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">ยังไม่มีรายการคำขอที่ตรงเงื่อนไข</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => {
+        const st = STATUS_MAP[r.status] || { text: r.status, cls: 'badge-cat' };
+        const reqTypeTxt = r.request_type === 'NEW'
+          ? 'สารใหม่'
+          : r.request_type === 'EXISTING_INCREASE' ? 'สารเดิม (เพิ่มปริมาณ)' : 'สารเดิม (ในโควตา)';
+        const catTxt = CATEGORY_LABELS[r.category] || r.category;
+        const catCls = r.category === 'FLAMMABLE' ? 'badge-flam' : 'badge-cat';
+        const maximoInfo = r.item_number
+          ? `<div style="font-size:12px;color:var(--brand);font-weight:700;">${escapeHtml(r.item_number)} — ${escapeHtml(r.item_name || '')}</div>`
+          : '';
+        const warnIcon = r.exceeds_threshold ? '<span style="color:var(--danger);font-weight:700;" title="เกินเกณฑ์จัดเก็บ (ต้องใช้ DG Store + PHA)"> ⚠ เกินเกณฑ์</span>' : '';
+
+        let actions = '';
+        if (currentUser.role === 'safety') {
+          if (r.status === 'PENDING_SAFETY_STAGE1') {
+            actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', 1)">ตรวจ &amp; ออก สอ.1</button> `;
+          } else if (r.status === 'WAITING_SAFETY_NFPA') {
+            actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', 2)">สร้างป้าย NFPA</button> `;
+          } else {
+            actions += `<button type="button" class="btn btn-secondary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', ${r.item_number ? 2 : 1})">เปิดเอกสาร</button> `;
+          }
+          if (r.status === 'APPROVED_WAITING_MAXIMO') {
+            actions += `<button type="button" class="btn btn-secondary btn-sm" onclick="openMaximoModal('${escapeHtml(r.id)}')">กรอก Maximo</button>`;
+          }
+        } else {
+          if (r.status === 'APPROVED_WAITING_MAXIMO') {
+            actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openMaximoModal('${escapeHtml(r.id)}')">กรอกเลข Maximo</button> `;
+          }
+          actions += `<button type="button" class="btn btn-secondary btn-sm" onclick="openDetailModal('${escapeHtml(r.id)}')">ดูรายละเอียด</button>`;
+        }
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(r.id)}</strong></td>
+            <td>${reqTypeTxt}</td>
+            <td>
+              <strong>${escapeHtml(r.chemical_name)}</strong>
+              ${maximoInfo}
+            </td>
+            <td><span class="badge ${catCls}">${escapeHtml(catTxt)}</span></td>
+            <td>${r.total_quantity} ${escapeHtml(r.unit)}<div class="help-text">(${r.max_order} × ${r.container_size})${warnIcon}</div></td>
+            <td>${escapeHtml(r.requester_name)}<div class="help-text">${escapeHtml(r.department)}</div></td>
+            <td><span class="badge ${st.cls}">${st.text}</span></td>
+            <td><div class="action-row">${actions}</div></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // --- Load Registered Chemicals ---
+    async function loadChemicals() {
+      const sel = $('exChemSelect');
+      sel.innerHTML = '<option value="">กำลังโหลด...</option>';
+      try {
+        const data = await apiFetch('/api/chemicals');
+        registeredChemicals = data.chemicals || [];
+        if (!registeredChemicals.length) {
+          sel.innerHTML = '<option value="">-- ยังไม่มีสารเคมีในทะเบียน --</option>';
+          $('existingEmptyAlert').classList.remove('hidden');
+          $('exSubmitBtn').disabled = true;
+          return;
+        }
+        $('existingEmptyAlert').classList.add('hidden');
+        $('exSubmitBtn').disabled = false;
+        sel.innerHTML = '<option value="">-- เลือกสารเคมีที่ขึ้นทะเบียนแล้ว --</option>' +
+          registeredChemicals.map(c =>
+            `<option value="${c.id}">[${escapeHtml(c.item_number || '-')}] ${escapeHtml(c.chemical_name)} (${escapeHtml(c.item_name || '-')})</option>`
+          ).join('');
+      } catch (err) {
+        sel.innerHTML = '<option value="">โหลดข้อมูลไม่สำเร็จ</option>';
+        showAlert($('globalAlert'), err.message, 'danger');
+      }
+    }
+
+    function updateExistingChemInfo() {
+      const id = Number($('exChemSelect').value);
+      const chem = registeredChemicals.find(c => c.id === id);
+      const box = $('exChemInfoBox');
+      if (!chem) {
+        box.classList.add('hidden');
+        $('existingThresholdAlert').classList.add('hidden');
+        return;
+      }
+      box.innerHTML = `
+        <div><strong>Item Number:</strong> ${escapeHtml(chem.item_number || '-')} | <strong>Item Name:</strong> ${escapeHtml(chem.item_name || '-')}</div>
+        <div><strong>กลุ่มสาร:</strong> ${escapeHtml(CATEGORY_LABELS[chem.category] || chem.category)} | <strong>ขนาดบรรจุเดิม:</strong> ${chem.container_size} ${escapeHtml(chem.unit)} (โควตาสูงสุดเดิม: ${chem.max_order})</div>
+        <div>
+          ${chem.sds_file_url ? `<a href="${escapeHtml(chem.sds_file_url)}" target="_blank" rel="noopener">เปิดไฟล์ SDS</a>` : ''}
+          ${chem.nfpa_pdf_url ? ` | <a href="${escapeHtml(chem.nfpa_pdf_url)}" target="_blank" rel="noopener">เปิดป้าย NFPA</a>` : ''}
+        </div>
+      `;
+      box.classList.remove('hidden');
+
+      const qty = Number($('exOrderQty').value || 0);
+      if (qty > 0) {
+        const th = evaluateThresholdClient(chem.category, chem.container_size, qty);
+        if (th.exceeds) {
+          showAlert($('existingThresholdAlert'), th.warning, 'danger');
+        } else {
+          hideAlert($('existingThresholdAlert'));
+        }
+      } else {
+        hideAlert($('existingThresholdAlert'));
+      }
+    }
+
+    // --- Maximo Modal ---
+    window.openMaximoModal = function(reqId) {
+      $('mxRequestId').value = reqId;
+      $('mxItemName').value = '';
+      $('mxItemNumber').value = '';
+      $('maximoModal').classList.remove('hidden');
+    };
+
+    // --- Detail Modal ---
+    window.openDetailModal = async function(reqId) {
+      $('detailModalTitle').textContent = `รายละเอียดคำขอ ${reqId}`;
+      $('detailModalBody').innerHTML = 'กำลังโหลดข้อมูล...';
+      $('detailModal').classList.remove('hidden');
+      try {
+        const { request: r } = await apiFetch(`/api/requests/${encodeURIComponent(reqId)}`);
+        const st = STATUS_MAP[r.status] || { text: r.status, cls: 'badge-cat' };
+        $('detailModalBody').innerHTML = `
+          <p><strong>สถานะ:</strong> <span class="badge ${st.cls}">${st.text}</span></p>
+          <p><strong>ชื่อสารเคมี:</strong> ${escapeHtml(r.chemical_name)} (${escapeHtml(CATEGORY_LABELS[r.category] || r.category)})</p>
+          <p><strong>Maximo:</strong> ${escapeHtml(r.item_number || 'ยังไม่อัปเดต')} / ${escapeHtml(r.item_name || '-')}</p>
+          <p><strong>ปริมาณ:</strong> ${r.max_order} × ${r.container_size} ${escapeHtml(r.unit)} = <strong>${r.total_quantity} ${escapeHtml(r.unit)}</strong></p>
+          <p><strong>วัตถุประสงค์:</strong> ${escapeHtml(r.purpose)}</p>
+          ${r.threshold_warning ? `<div class="alert alert-danger">${escapeHtml(r.threshold_warning)}</div>` : ''}
+          ${r.review_note ? `<div class="alert alert-warning"><strong>หมายเหตุจาก Safety:</strong> ${escapeHtml(r.review_note)}</div>` : ''}
+          <div class="divider"></div>
+          <p><strong>ไฟล์เอกสารบน Google Drive:</strong></p>
+          <ul>
+            <li>SDS: ${r.sds_file_url ? `<a href="${escapeHtml(r.sds_file_url)}" target="_blank" rel="noopener">เปิดไฟล์ SDS</a>` : '-'}</li>
+            <li>แบบ สอ.1 (.docx): ${r.sor_or_1_doc_url ? `<a href="${escapeHtml(r.sor_or_1_doc_url)}" target="_blank" rel="noopener">เปิดไฟล์ สอ.1</a>` : '-'}</li>
+            <li>ป้าย NFPA (.pdf): ${r.nfpa_pdf_url ? `<a href="${escapeHtml(r.nfpa_pdf_url)}" target="_blank" rel="noopener">เปิดป้าย NFPA</a>` : '-'}</li>
+          </ul>
+        `;
+      } catch (err) {
+        $('detailModalBody').innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+      }
+    };
+
+    // --- Safety Editor (Stage 1 & Stage 2) ---
+    window.openEditor = async function(reqId, initialStage = 1) {
+      $('navEditorTab').classList.remove('hidden');
+      switchTab('editor');
+      $('editorTitle').textContent = `กำลังโหลดข้อมูลคำขอ ${reqId}...`;
+      try {
+        const { request: r } = await apiFetch(`/api/requests/${encodeURIComponent(reqId)}`);
+        activeRequest = r;
+        populateEditor(r);
+        setEditorMode(initialStage);
+      } catch (err) {
+        showAlert($('globalAlert'), err.message, 'danger');
+      }
+    };
+
+    function setEditorMode(stage) {
+      const isS1 = stage === 1;
+      $('stage1Panel').classList.toggle('hidden', !isS1);
+      $('stage2Panel').classList.toggle('hidden', isS1);
+      $('modeStage1Btn').className = `btn btn-sm ${isS1 ? 'btn-primary' : 'btn-secondary'}`;
+      $('modeStage2Btn').className = `btn btn-sm ${!isS1 ? 'btn-primary' : 'btn-secondary'}`;
+      if (!isS1) updateNfpaPreview();
+    }
+
+    function populateEditor(r) {
+      const st = STATUS_MAP[r.status] || { text: r.status, cls: 'badge-cat' };
+      $('editorTitle').textContent = `คำขอ ${r.id} — ${r.chemical_name}`;
+      $('editorSubtitle').textContent = `ผู้ขอ: ${r.requester_name} (${r.department}) | สถานะปัจจุบัน: ${st.text}`;
+
+      $('editorMetaBox').innerHTML = `
+        <div><strong>ประเภทคำขอ:</strong> ${r.request_type} | <strong>ปริมาณรวม:</strong> ${r.max_order} × ${r.container_size} ${escapeHtml(r.unit)} = <strong>${r.total_quantity} ${escapeHtml(r.unit)}</strong> | <strong>วัตถุประสงค์:</strong> ${escapeHtml(r.purpose)}</div>
+        <div>
+          <strong>เอกสารต้นทาง:</strong>
+          ${r.sds_file_url ? `<a href="${escapeHtml(r.sds_file_url)}" target="_blank" rel="noopener">เปิด SDS (.pdf)</a>` : 'ไม่มี SDS'}
+          ${r.photo_file_url ? ` | <a href="${escapeHtml(r.photo_file_url)}" target="_blank" rel="noopener">ดูรูปสารเคมี</a>` : ''}
+          ${r.extra_doc_url ? ` | <a href="${escapeHtml(r.extra_doc_url)}" target="_blank" rel="noopener">เอกสารเพิ่มเติม (ใบอนุญาต/PHA)</a>` : ''}
+          ${r.sor_or_1_doc_url ? ` | <a href="${escapeHtml(r.sor_or_1_doc_url)}" target="_blank" rel="noopener">สอ.1 เดิม</a>` : ''}
+          ${r.nfpa_pdf_url ? ` | <a href="${escapeHtml(r.nfpa_pdf_url)}" target="_blank" rel="noopener">NFPA เดิม</a>` : ''}
+        </div>
+      `;
+
+      if (r.exceeds_threshold && r.threshold_warning) {
+        showAlert($('editorThresholdBanner'), r.threshold_warning, 'danger');
+      } else {
+        hideAlert($('editorThresholdBanner'));
+      }
+
+      // Stage 1 populate
+      const isNew = r.request_type === 'NEW';
+      $('s1ExistingNotice').classList.toggle('hidden', isNew);
+      $('s1NewChemBlock').classList.toggle('hidden', !isNew);
+      $('s1Category').value = r.category || 'HAZARDOUS_CHEMICAL';
+      $('s1BemSdsNo').value = r.bem_sds_no || '';
+      $('s1ReviewNote').value = r.review_note || '';
+
+      $('s1NfpaHealth').value = r.nfpa_health !== null && r.nfpa_health !== undefined ? r.nfpa_health : '';
+      $('s1NfpaFlam').value = r.nfpa_flammability !== null && r.nfpa_flammability !== undefined ? r.nfpa_flammability : '';
+      $('s1NfpaInst').value = r.nfpa_instability !== null && r.nfpa_instability !== undefined ? r.nfpa_instability : '';
+      $('s1NfpaSpec').value = r.nfpa_special || '';
+      checkNfpaMissingWarning();
+
+      const ghsCodes = safeJsonParse(r.ghs_codes_json, []);
+      renderGhsPicker('s1GhsPicker', ghsCodes);
+
+      const sor1 = safeJsonParse(r.sor_or_1_json, {});
+      SOR1_SECTIONS.forEach(sec => {
+        const el = $(`s1_${sec.key}`);
+        if (el) el.value = sor1[sec.key] || '';
+      });
+      toggleGeneralStage1UI();
+
+      // Stage 2 (NFPA) populate
+      $('n2SdsName').value = r.chemical_name || '';
+      $('n2ItemName').value = r.item_name || '';
+      $('n2ItemNumber').value = r.item_number || '';
+
+      const h = r.nfpa_health !== null && r.nfpa_health !== undefined ? r.nfpa_health : '';
+      const f = r.nfpa_flammability !== null && r.nfpa_flammability !== undefined ? r.nfpa_flammability : '';
+      const ins = r.nfpa_instability !== null && r.nfpa_instability !== undefined ? r.nfpa_instability : '';
+      $('n2Health').value = h;
+      $('n2Flam').value = f;
+      $('n2React').value = ins;
+      $('n2Spec').value = r.nfpa_special || '-';
+
+      $('n2HealthDesc').value = h !== '' && NFPA_DESC.health[h] ? NFPA_DESC.health[h] : '';
+      $('n2FlamDesc').value = f !== '' && NFPA_DESC.flammability[f] ? NFPA_DESC.flammability[f] : '';
+      $('n2ReactDesc').value = ins !== '' && NFPA_DESC.reactivity[ins] ? NFPA_DESC.reactivity[ins] : '';
+
+      const sc = r.storage_class || '';
+      const scSelect = $('n2StorageClass');
+      if ([...scSelect.options].some(o => o.value === sc)) {
+        scSelect.value = sc;
+        $('n2StorageCustom').value = '';
+      } else {
+        scSelect.value = '';
+        $('n2StorageCustom').value = sc;
+      }
+
+      renderGhsPicker('n2GhsPicker', ghsCodes, updateNfpaPreview);
+
+      const ppeArr = safeJsonParse(r.ppe_json, []);
+      document.querySelectorAll('.n2-ppe').forEach(cb => {
+        cb.checked = ppeArr.includes(cb.value);
+      });
+
+      const em = safeJsonParse(r.emergency_json, {});
+      $('n2FirstAidEye').value = em.eye || em.first_aid || '';
+      $('n2FirstAidSkin').value = em.skin || '';
+      $('n2FirstAidIngestion').value = em.ingestion || '';
+      $('n2FirstAidInhalation').value = em.inhalation || '';
+      $('n2Warning').value = em.warning || '';
+      $('n2Fire').value = em.fire || '';
+      $('n2Spill').value = em.spill || '';
+      if (em.medical_numbers) $('n2EmergencyNumbers').value = em.medical_numbers;
+      $('n2ApprovedBy').value = em.approved_by || '';
+
+      updateNfpaPreview();
+    }
+
+    function checkNfpaMissingWarning() {
+      const h = $('s1NfpaHealth').value;
+      const f = $('s1NfpaFlam').value;
+      const i = $('s1NfpaInst').value;
+      const missing = (h === '' || f === '' || i === '');
+      $('s1NfpaMissingAlert').classList.toggle('hidden', !missing);
+    }
+
+    function toggleGeneralStage1UI() {
+      const isGeneral = $('s1Category').value === 'GENERAL';
+      $('s1GeneralNotice').classList.toggle('hidden', !isGeneral);
+      $('s1SorOr1Block').classList.toggle('hidden', isGeneral);
+    }
+
+    // --- Live NFPA Preview Updater ---
+    function updateNfpaPreview() {
+      const h = $('n2Health').value;
+      const f = $('n2Flam').value;
+      const r = $('n2React').value;
+      const sp = $('n2Spec').value.trim() || '-';
+
+      $('s2NfpaMissingAlert').classList.toggle('hidden', !(h === '' || f === '' || r === ''));
+
+      $('pvSdsName').textContent = $('n2SdsName').value || '-';
+      $('pvItemName').textContent = $('n2ItemName').value || '-';
+      $('pvItemNumber').textContent = $('n2ItemNumber').value || '-';
+
+      $('pvHealth').textContent = h !== '' ? h : '-';
+      $('pvHealthDesc').textContent = $('n2HealthDesc').value || '-';
+      $('pvFlam').textContent = f !== '' ? f : '-';
+      $('pvFlamDesc').textContent = $('n2FlamDesc').value || '-';
+      $('pvReact').textContent = r !== '' ? r : '-';
+      $('pvReactDesc').textContent = $('n2ReactDesc').value || '-';
+      $('pvSpec').textContent = '';
+      $('pvSpecDesc').textContent = sp;
+
+      const scRaw = $('n2StorageCustom').value.trim() || $('n2StorageClass').value;
+      if (scRaw.includes('|')) {
+        const parts = scRaw.split('|');
+        $('pvClassCode').textContent = parts[0].trim();
+        $('pvClassDesc').textContent = parts.slice(1).join('|').trim();
+      } else {
+        $('pvClassCode').textContent = '-';
+        $('pvClassDesc').textContent = scRaw || '-';
+      }
+
+      const selectedGhs = getCheckedGhs('n2GhsPicker');
+      $('pvGhsList').innerHTML = selectedGhs.length
+        ? selectedGhs.map(c => ghsSvg(c, selectedGhs.length > 2 ? 56 : 74)).join('')
+        : '<span style="color:#64748b;font-size:12px;">ไม่ได้เลือกสัญลักษณ์ GHS</span>';
+
+      // QR Code from SDS Google Drive URL
+      const qrBox = $('pvQrBox');
+      const sdsUrl = activeRequest && activeRequest.sds_file_url ? activeRequest.sds_file_url : 'about:invalid#zPythonSafez';
+      if (typeof window.qrcode === 'function') {
+        const qr = window.qrcode(0, 'M');
+        qr.addData(sdsUrl);
+        qr.make();
+        qrBox.innerHTML = qr.createImgTag(3, 4);
+      } else {
+        qrBox.innerHTML = '<div style="font-size:11px;border:1px solid #000;padding:12px;">QR SDS</div>';
+      }
+
+      // PPE Checkboxes
+      const checkedPpe = [...document.querySelectorAll('.n2-ppe:checked')].map(c => c.value);
+      const allPpe = ['Safety Glasses/Goggles', 'Face Shield', 'Gloves', 'Respirator/Mask'];
+      $('pvPpeList').innerHTML = allPpe.map(p => {
+        const mark = checkedPpe.includes(p) ? '☑' : '☐';
+        return `<div><span style="font-size:17px;margin-right:6px;">${mark}</span>${escapeHtml(p)}</div>`;
+      }).join('');
+
+      $('pvEye').textContent = $('n2FirstAidEye').value || '-';
+      $('pvSkin').textContent = $('n2FirstAidSkin').value || '-';
+      $('pvIngestion').textContent = $('n2FirstAidIngestion').value || '-';
+      $('pvInhalation').textContent = $('n2FirstAidInhalation').value || '-';
+      $('pvWarning').textContent = $('n2Warning').value || '-';
+      $('pvFire').textContent = $('n2Fire').value || '-';
+      $('pvSpill').textContent = $('n2Spill').value || '-';
+      $('pvMedNumbers').textContent = $('n2EmergencyNumbers').value || '-';
+      $('pvApprovedBy').textContent = $('n2ApprovedBy').value || '';
+    }
+
+    // --- Generate Genuine .docx (แบบ สอ.1) using JSZip ---
+    function xmlEscape(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    }
+
+    function makeDocxParagraph(text, opts = {}) {
+      const bold = opts.bold ? '<w:b/>' : '';
+      const sz = opts.size ? `<w:sz w:val="${opts.size}"/><w:szCs w:val="${opts.size}"/>` : '<w:sz w:val="22"/><w:szCs w:val="22"/>';
+      const color = opts.color ? `<w:color w:val="${opts.color}"/>` : '';
+      const jc = opts.align ? `<w:jc w:val="${opts.align}"/>` : '';
+      const lines = String(text || '-').split('\n');
+      const runs = lines.map((line, i) => {
+        const br = i > 0 ? '<w:br/>' : '';
+        return `<w:r><w:rPr><w:rFonts w:ascii="Tahoma" w:hAnsi="Tahoma" w:cs="Tahoma"/>${bold}${sz}${color}</w:rPr>${br}<w:t xml:space="preserve">${xmlEscape(line)}</w:t></w:r>`;
+      }).join('');
+      return `<w:p><w:pPr>${jc}<w:spacing w:after="100"/></w:pPr>${runs}</w:p>`;
+    }
+
+    async function buildSorOr1Docx() {
+      const now = new Date();
+      const thaiMonths = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+      const dateLine = `วันที่ ${now.getDate()}  เดือน ${thaiMonths[now.getMonth()]}  พ.ศ. ${now.getFullYear() + 543}`;
+      const chemName = activeRequest ? activeRequest.chemical_name : 'Chemical';
+      const ghsSelected = getCheckedGhs('s1GhsPicker');
+      const ghsNames = ghsSelected.map(c => {
+        const g = GHS_LIST.find(x => x.code === c);
+        return g ? `${g.code} (${g.name})` : c;
+      }).join(', ') || '-';
+
+      const h = $('s1NfpaHealth').value || '-';
+      const f = $('s1NfpaFlam').value || '-';
+      const i = $('s1NfpaInst').value || '-';
+      const s = $('s1NfpaSpec').value || '-';
+
+      let bodyXml = '';
+      bodyXml += makeDocxParagraph('แบบ สอ.1', { bold: true, size: 32, align: 'center' });
+      bodyXml += makeDocxParagraph('แบบบัญชีรายชื่อสารเคมีอันตรายและรายละเอียดข้อมูลความปลอดภัยของสารเคมีอันตราย', { bold: true, size: 26, align: 'center' });
+      bodyXml += makeDocxParagraph(dateLine, { align: 'right', size: 22 });
+      bodyXml += makeDocxParagraph(`ชื่อสารเคมี / ชื่อทางการค้า: ${chemName}`, { bold: true, size: 24, color: 'ED0000' });
+      if ($('s1BemSdsNo').value.trim()) {
+        bodyXml += makeDocxParagraph(`BEM SDS No.: ${$('s1BemSdsNo').value.trim()}`, { size: 22 });
+      }
+
+      SOR1_SECTIONS.forEach(sec => {
+        bodyXml += makeDocxParagraph(sec.label, { bold: true, size: 24 });
+        const val = $(`s1_${sec.key}`).value.trim() || '-';
+        bodyXml += makeDocxParagraph(val, { size: 22 });
+        if (sec.key === 'section_2') {
+          bodyXml += makeDocxParagraph(`สัญลักษณ์ GHS ที่เลือก: ${ghsNames}`, { bold: true, size: 22, color: 'ED0000' });
+        }
+        if (sec.key === 'section_16') {
+          bodyXml += makeDocxParagraph(`16.1 สัญลักษณ์ NFPA 704: Health = ${h} | Flammability = ${f} | Reactivity = ${i} | Specific = ${s}`, { bold: true, size: 22 });
+        }
+      });
+
+      bodyXml += makeDocxParagraph('');
+      bodyXml += makeDocxParagraph('ลงชื่อ ....................................................................', { align: 'center', size: 22 });
+      bodyXml += makeDocxParagraph(`(${$('s1SignerName').value.trim()})`, { align: 'center', size: 22 });
+      bodyXml += makeDocxParagraph(`ตำแหน่ง ${$('s1SignerTitle').value.trim()}`, { align: 'center', size: 22 });
+      bodyXml += makeDocxParagraph(`E-mail: ${$('s1SignerEmail').value.trim()}`, { align: 'center', size: 22 });
+      bodyXml += makeDocxParagraph($('s1CompanyName').value.trim(), { align: 'center', size: 20 });
+
+      const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    ${bodyXml}
+    <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080"/></w:sectPr>
+  </w:body>
+</w:document>`;
+
+      if (typeof window.JSZip === 'undefined') {
+        throw new Error('ไม่สามารถโหลดไลบรารี JSZip จาก CDN ได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
+      }
+
+      const zip = new window.JSZip();
+      zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`);
+      zip.folder('_rels').file('.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`);
+      zip.folder('word').file('document.xml', docXml);
+
+      const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+      const base64 = await zip.generateAsync({ type: 'base64' });
+      return { blob, base64, fileName: `Sor.Or.1_${chemName.replace(/[^\wก-๙.-]+/g, '_')}.docx` };
+    }
+
+    // --- Generate 1-Page NFPA .pdf using html2canvas + jsPDF ---
+    async function buildNfpaPdf() {
+      updateNfpaPreview();
+      if (typeof window.html2canvas === 'undefined' || !window.jspdf) {
+        throw new Error('ไม่สามารถโหลดไลบรารีสร้าง PDF จาก CDN ได้ กรุณาตรวจสอบอินเทอร์เน็ต');
+      }
+      const el = $('nfpaSheetPreview');
+      const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+      const imgData = canvas.toDataURL('image/png');
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 6;
+      const maxW = pageW - margin * 2;
+      const maxH = pageH - margin * 2;
+      let w = maxW;
+      let h = (canvas.height * w) / canvas.width;
+      if (h > maxH) {
+        h = maxH;
+        w = (canvas.width * h) / canvas.height;
+      }
+      const x = (pageW - w) / 2;
+      pdf.addImage(imgData, 'PNG', x, margin, w, h);
+
+      const itemNo = ($('n2ItemNumber').value || 'DRAFT').replace(/[^\wก-๙.-]+/g, '_');
+      const itemName = ($('n2SdsName').value || 'NFPA').replace(/[^\wก-๙.-]+/g, '_');
+      const fileName = `NFPA_${itemNo}_${itemName}.pdf`;
+      const dataUri = pdf.output('datauristring');
+      const base64 = dataUri.slice(dataUri.indexOf(',') + 1);
+      const blob = pdf.output('blob');
+      return { blob, base64, fileName };
+    }
+
+    function triggerDownload(blob, fileName) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    // --- Event Listeners ---
+    $('loginForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      hideAlert($('loginAlert'));
+      const btn = $('loginSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังเข้าสู่ระบบ...';
+      try {
+        const data = await apiFetch('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: $('loginUsername').value.trim(),
+            password: $('loginPassword').value
+          })
+        });
+        saveSession(data.token, data.user);
+        enterApp();
+      } catch (err) {
+        showAlert($('loginAlert'), err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'เข้าสู่ระบบ';
+      }
+    });
+
+    $('bootstrapBtn').addEventListener('click', async () => {
+      hideAlert($('loginAlert'));
+      const btn = $('bootstrapBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังสร้างบัญชี...';
+      try {
+        const data = await apiFetch('/api/auth/bootstrap', {
+          method: 'POST',
+          body: JSON.stringify({
+            safety_email: $('bootSafetyEmail').value.trim(),
+            requester_email: $('bootReqEmail').value.trim()
+          })
+        });
+        showAlert($('loginAlert'), data.message || 'สร้างบัญชีเริ่มต้นสำเร็จ', 'success');
+      } catch (err) {
+        showAlert($('loginAlert'), err.message, 'warning');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'สร้างบัญชีเริ่มต้นใน D1';
+      }
+    });
+
+    $('logoutBtn').addEventListener('click', logout);
+
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    $('refreshRequestsBtn').addEventListener('click', loadRequests);
+    $('reqSearchInput').addEventListener('input', renderRequestsTable);
+    $('reqStatusFilter').addEventListener('change', renderRequestsTable);
+
+    // Live threshold check on New Chemical form
+    ['ncCategory', 'ncContainerSize', 'ncMaxOrder'].forEach(id => {
+      $(id).addEventListener('input', () => {
+        const th = evaluateThresholdClient($('ncCategory').value, $('ncContainerSize').value, $('ncMaxOrder').value);
+        if (th.exceeds) showAlert($('newChemThresholdAlert'), th.warning, 'danger');
+        else hideAlert($('newChemThresholdAlert'));
+      });
+    });
+
+    // Submit New Chemical
+    $('newChemForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      hideAlert($('globalAlert'));
+      const sdsFile = $('ncSdsFile').files[0];
+      if (!sdsFile) return;
+      if (sdsFile.size > 15 * 1024 * 1024) {
+        showAlert($('globalAlert'), 'ไฟล์ SDS มีขนาดเกิน 15 MB กรุณาลดขนาดไฟล์ก่อนอัปโหลด', 'danger');
+        return;
+      }
+
+      const btn = $('ncSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังอัปโหลดไปยัง Drive และให้ AI อ่าน SDS...';
+      try {
+        const sds_base64 = await fileToBase64(sdsFile);
+        const photoFile = $('ncPhotoFile').files[0];
+        const extraFile = $('ncExtraDocFile').files[0];
+        const photo_base64 = photoFile ? await fileToBase64(photoFile) : null;
+        const extra_doc_base64 = extraFile ? await fileToBase64(extraFile) : null;
+
+        const res = await apiFetch('/api/requests/new', {
+          method: 'POST',
+          body: JSON.stringify({
+            chemical_name: $('ncName').value.trim(),
+            category: $('ncCategory').value,
+            purpose: $('ncPurpose').value.trim(),
+            container_size: Number($('ncContainerSize').value),
+            max_order: Number($('ncMaxOrder').value),
+            unit: $('ncUnit').value.trim(),
+            sds_filename: sdsFile.name,
+            sds_base64,
+            photo_base64,
+            extra_doc_base64
+          })
+        });
+
+        $('newChemForm').reset();
+        hideAlert($('newChemThresholdAlert'));
+        switchTab('requests');
+        let msg = `ส่งคำขอสารเคมีใหม่สำเร็จ! เลขที่คำขอ: ${res.requestId}`;
+        if (res.ai_warning) msg += ` (หมายเหตุ AI: ${res.ai_warning})`;
+        showAlert($('globalAlert'), msg, res.ai_warning ? 'warning' : 'success');
+      } catch (err) {
+        showAlert($('globalAlert'), err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'ส่งคำขอขึ้นทะเบียนสารเคมีใหม่';
+      }
+    });
+
+    // Existing Chemical form
+    $('refreshChemsBtn').addEventListener('click', loadChemicals);
+    $('exChemSelect').addEventListener('change', updateExistingChemInfo);
+    $('exOrderQty').addEventListener('input', updateExistingChemInfo);
+
+    $('existingChemForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      hideAlert($('globalAlert'));
+      const btn = $('exSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังส่งคำขอ...';
+      try {
+        const res = await apiFetch('/api/requests/existing', {
+          method: 'POST',
+          body: JSON.stringify({
+            chemical_id: Number($('exChemSelect').value),
+            request_type: $('exRequestType').value,
+            order_qty: Number($('exOrderQty').value),
+            purpose: $('exPurpose').value.trim()
+          })
+        });
+        $('existingChemForm').reset();
+        $('exChemInfoBox').classList.add('hidden');
+        hideAlert($('existingThresholdAlert'));
+        switchTab('requests');
+        showAlert($('globalAlert'), `ส่งคำขอสั่งซื้อสารเคมีเดิมสำเร็จ! เลขที่คำขอ: ${res.requestId}`, 'success');
+      } catch (err) {
+        showAlert($('globalAlert'), err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'ส่งคำขอสั่งซื้อสารเคมีเดิม';
+      }
+    });
+
+    // Maximo Modal Submit
+    $('closeMaximoModalBtn').addEventListener('click', () => $('maximoModal').classList.add('hidden'));
+    $('closeDetailModalBtn').addEventListener('click', () => $('detailModal').classList.add('hidden'));
+
+    $('maximoForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = $('saveMaximoBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึก...';
+      try {
+        await apiFetch('/api/requests/maximo', {
+          method: 'PUT',
+          body: JSON.stringify({
+            request_id: $('mxRequestId').value,
+            item_name: $('mxItemName').value.trim(),
+            item_number: $('mxItemNumber').value.trim()
+          })
+        });
+        $('maximoModal').classList.add('hidden');
+        await loadRequests();
+        showAlert($('globalAlert'), 'อัปเดตเลข Maximo และเปลี่ยนชื่อโฟลเดอร์ Google Drive สำเร็จ — ส่งต่อให้ Safety ออกป้าย NFPA แล้ว', 'success');
+      } catch (err) {
+        showAlert($('globalAlert'), err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกเลข Maximo';
+      }
+    });
+
+    // Editor Controls
+    $('backToListBtn').addEventListener('click', () => switchTab('requests'));
+    $('modeStage1Btn').addEventListener('click', () => setEditorMode(1));
+    $('modeStage2Btn').addEventListener('click', () => setEditorMode(2));
+    $('s1Category').addEventListener('change', toggleGeneralStage1UI);
+    ['s1NfpaHealth', 's1NfpaFlam', 's1NfpaInst'].forEach(id => {
+      $(id).addEventListener('input', checkNfpaMissingWarning);
+    });
+
+    // Auto-fill Thai NFPA descriptions when Safety changes rating in Stage 2
+    $('n2Health').addEventListener('input', () => {
+      const v = $('n2Health').value;
+      if (NFPA_DESC.health[v]) $('n2HealthDesc').value = NFPA_DESC.health[v];
+      updateNfpaPreview();
+    });
+    $('n2Flam').addEventListener('input', () => {
+      const v = $('n2Flam').value;
+      if (NFPA_DESC.flammability[v]) $('n2FlamDesc').value = NFPA_DESC.flammability[v];
+      updateNfpaPreview();
+    });
+    $('n2React').addEventListener('input', () => {
+      const v = $('n2React').value;
+      if (NFPA_DESC.reactivity[v]) $('n2ReactDesc').value = NFPA_DESC.reactivity[v];
+      updateNfpaPreview();
+    });
+
+    [
+      'n2SdsName','n2ItemName','n2ItemNumber','n2HealthDesc','n2FlamDesc','n2ReactDesc','n2Spec',
+      'n2StorageClass','n2StorageCustom','n2FirstAidEye','n2FirstAidSkin','n2FirstAidIngestion',
+      'n2FirstAidInhalation','n2Warning','n2Fire','n2Spill','n2EmergencyNumbers','n2ApprovedBy'
+    ].forEach(id => {
+      $(id).addEventListener('input', updateNfpaPreview);
+      $(id).addEventListener('change', updateNfpaPreview);
+    });
+    document.querySelectorAll('.n2-ppe').forEach(cb => cb.addEventListener('change', updateNfpaPreview));
+
+    // Download สอ.1 (.docx)
+    $('downloadSor1Btn').addEventListener('click', async () => {
+      const btn = $('downloadSor1Btn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังสร้างไฟล์ Word...';
+      try {
+        const { blob, fileName } = await buildSorOr1Docx();
+        triggerDownload(blob, fileName);
+      } catch (err) {
+        showAlert($('globalAlert'), err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate & ดาวน์โหลด สอ.1 (.docx)';
+      }
+    });
+
+    // Stage 1 Decision (APPROVE / REVISION / REJECT)
+    async function submitStage1Decision(decision) {
+      if (!activeRequest) return;
+      hideAlert($('globalAlert'));
+      const note = $('s1ReviewNote').value.trim();
+      if ((decision === 'REVISION' || decision === 'REJECT') && !note) {
+        showAlert($('globalAlert'), 'กรุณาระบุหมายเหตุ / เหตุผล ก่อนกดส่งกลับแก้ไขหรือไม่อนุมัติ', 'warning');
+        return;
+      }
+
+      const category = activeRequest.request_type === 'NEW' ? $('s1Category').value : activeRequest.category;
+      const sor_or_1 = {};
+      SOR1_SECTIONS.forEach(sec => {
+        sor_or_1[sec.key] = $(`s1_${sec.key}`).value.trim();
+      });
+
+      const buttons = ['btnApproveStage1', 'btnRevisionStage1', 'btnRejectStage1'].map(id => $(id));
+      buttons.forEach(b => b.disabled = true);
+
+      try {
+        let sor_or_1_docx_base64 = null;
+        if (decision === 'APPROVE' && activeRequest.request_type === 'NEW' && category !== 'GENERAL') {
+          const doc = await buildSorOr1Docx();
+          sor_or_1_docx_base64 = doc.base64;
+        }
+
+        const payload = {
+          request_id: activeRequest.id,
+          decision,
+          category,
+          bem_sds_no: $('s1BemSdsNo').value.trim() || null,
+          sor_or_1,
+          ghs_codes: getCheckedGhs('s1GhsPicker'),
+          nfpa: {
+            health: $('s1NfpaHealth').value === '' ? null : Number($('s1NfpaHealth').value),
+            flammability: $('s1NfpaFlam').value === '' ? null : Number($('s1NfpaFlam').value),
+            instability: $('s1NfpaInst').value === '' ? null : Number($('s1NfpaInst').value),
+            special: $('s1NfpaSpec').value.trim() || null
+          },
+          review_note: note,
+          sor_or_1_docx_base64
+        };
+
+        const res = await apiFetch('/api/safety/requests/stage1', {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+
+        switchTab('requests');
+        showAlert($('globalAlert'), `บันทึกผลการพิจารณา (${decision}) และส่งอีเมลแจ้งผู้ขอเรียบร้อยแล้ว (สถานะใหม่: ${res.status})`, 'success');
+      } catch (err) {
+        showAlert($('globalAlert'), err.message, 'danger');
+      } finally {
+        buttons.forEach(b => b.disabled = false);
+      }
+    }
+
+    $('btnApproveStage1').addEventListener('click', () => submitStage1Decision('APPROVE'));
+    $('btnRevisionStage1').addEventListener('click', () => submitStage1Decision('REVISION'));
+    $('btnRejectStage1').addEventListener('click', () => submitStage1Decision('REJECT'));
+
+    // Download NFPA (.pdf)
+    $('downloadNfpaBtn').addEventListener('click', async () => {
+      const btn = $('downloadNfpaBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังสร้างไฟล์ PDF...';
+      try {
+        const { blob, fileName } = await buildNfpaPdf();
+        triggerDownload(blob, fileName);
+      } catch (err) {
+        showAlert($('globalAlert'), err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate & ดาวน์โหลด NFPA (.pdf)';
+      }
+    });
+
+    // Save NFPA to Google Drive & Complete Stage 2
+    $('saveNfpaCompleteBtn').addEventListener('click', async () => {
+      if (!activeRequest) return;
+      hideAlert($('globalAlert'));
+      const btn = $('saveNfpaCompleteBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังสร้าง PDF และบันทึกเข้า Drive...';
+      try {
+        const { blob, base64, fileName } = await buildNfpaPdf();
+        const storageClass = $('n2StorageCustom').value.trim() || $('n2StorageClass').value;
+        const ppe = [...document.querySelectorAll('.n2-ppe:checked')].map(c => c.value);
+        const emergency = {
+          eye: $('n2FirstAidEye').value.trim(),
+          skin: $('n2FirstAidSkin').value.trim(),
+          ingestion: $('n2FirstAidIngestion').value.trim(),
+          inhalation: $('n2FirstAidInhalation').value.trim(),
+          warning: $('n2Warning').value.trim(),
+          fire: $('n2Fire').value.trim(),
+          spill: $('n2Spill').value.trim(),
+          medical_numbers: $('n2EmergencyNumbers').value.trim(),
+          approved_by: $('n2ApprovedBy').value.trim()
+        };
+
+        await apiFetch('/api/safety/requests/stage2-nfpa', {
+          method: 'PUT',
+          body: JSON.stringify({
+            request_id: activeRequest.id,
+            storage_class: storageClass,
+            ghs_codes: getCheckedGhs('n2GhsPicker'),
+            ppe,
+            emergency,
+            nfpa: {
+              health: $('n2Health').value === '' ? null : Number($('n2Health').value),
+              flammability: $('n2Flam').value === '' ? null : Number($('n2Flam').value),
+              instability: $('n2React').value === '' ? null : Number($('n2React').value),
+              special: $('n2Spec').value.trim() || null
+            },
+            nfpa_pdf_base64: base64
+          })
+        });
+
+        triggerDownload(blob, fileName);
+        switchTab('requests');
+        showAlert($('globalAlert'), 'บันทึกป้าย NFPA 704 เข้า Google Drive และขึ้นทะเบียนสารเคมีเสร็จสมบูรณ์แล้ว!', 'success');
+      } catch (err) {
+        showAlert($('globalAlert'), err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกไฟล์เข้า Drive & ปิดงาน (Complete)';
+      }
+    });
+
+    // --- Boot ---
+    buildSor1Inputs();
+    checkApiHealth();
+    if (loadSession()) {
+      enterApp();
+    }
+  </script>
+</body>
+</html>
