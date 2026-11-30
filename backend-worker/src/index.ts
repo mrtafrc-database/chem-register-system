@@ -58,10 +58,21 @@ async function extractSdsWithGemini(env: Env, pdfBase64: string) {
 {
   "sor_or_1": {
     "section_1": "แปลสรุปข้อ 1 เป็นภาษาไทยเชิงเทคนิค (คงชื่อสาร/CAS ภาษาอังกฤษ)",
-    "section_2": "...", "section_3": "...", "section_4": "...",
-    "section_5": "...", "section_6": "...", "section_7": "...", "section_8": "...",
-    "section_9": "...", "section_10": "...", "section_11": "...", "section_12": "...",
-    "section_13": "...", "section_14": "...", "section_15": "...", "section_16": "..."
+    "section_2": "...",
+    "section_3": "...",
+    "section_4": "...",
+    "section_5": "...",
+    "section_6": "...",
+    "section_7": "...",
+    "section_8": "...",
+    "section_9": "...",
+    "section_10": "...",
+    "section_11": "...",
+    "section_12": "...",
+    "section_13": "...",
+    "section_14": "...",
+    "section_15": "...",
+    "section_16": "..."
   },
   "ghs_codes": ["GHS02", "GHS07"],
   "ppe": ["Safety Glasses/Goggles", "Gloves"],
@@ -79,12 +90,15 @@ async function extractSdsWithGemini(env: Env, pdfBase64: string) {
 }
 กฎเหล็ก:
 - ppe ให้เลือกเฉพาะจาก 4 คำนี้เท่านั้น: "Safety Glasses/Goggles", "Face Shield", "Gloves", "Respirator/Mask"
-- nfpa (health, flammability, instability, special): ดึงมาเฉพาะกรณีมีระบุตัวเลข NFPA 704 ในเอกสาร SDS ชัดเจนเท่านั้น ห้ามเดาหรือแปลงจาก GHS หากไม่มีให้ใส่ null`;
+- nfpa (health, flammability, instability, special): ดึงมาเฉพาะกรณีมีระบุตัวเลข NFPA 704 ในเอกสาร SDS อย่างชัดเจนเท่านั้น ห้ามเดาหรือแปลงจาก GHS หากไม่มีให้ใส่ null`;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env.GEMINI_API_KEY}`;
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': env.GEMINI_API_KEY
+      },
       body: JSON.stringify({
         contents: [{
           parts: [
@@ -100,13 +114,18 @@ async function extractSdsWithGemini(env: Env, pdfBase64: string) {
       const errTxt = await res.text();
       throw new Error(`Gemini HTTP ${res.status}: ${errTxt.slice(0, 180)}`);
     }
+
     const result: any = await res.json();
-    const parsed = JSON.parse(result.candidates[0].content.parts[0].text);
+    const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+    const parsed = JSON.parse(rawText);
     const sor1 = parsed.sor_or_1 || parsed;
+
     return {
       ...emptyFallback,
       ...parsed,
       sor_or_1: { ...emptyFallback.sor_or_1, ...sor1 },
+      ghs_codes: Array.isArray(parsed.ghs_codes) ? parsed.ghs_codes : [],
+      ppe: Array.isArray(parsed.ppe) ? parsed.ppe : [],
       emergency: { ...emptyFallback.emergency, ...(parsed.emergency || {}) },
       nfpa: { ...emptyFallback.nfpa, ...(parsed.nfpa || {}) },
       ai_warning: null
@@ -119,7 +138,7 @@ async function extractSdsWithGemini(env: Env, pdfBase64: string) {
   }
 }
 
-// --- 4. Helper: ระบบเข้ารหัสรหัสผ่าน & JWT (Web Crypto API) ---
+// --- 4. Helper: ระบบเข้ารหัสรหัสผ่าน & JWT รองรับภาษาไทย (UTF-8) ---
 async function hashPassword(password: string, saltHex: string): Promise<string> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
@@ -171,7 +190,6 @@ async function verifyJwt(req: Request, secret: string): Promise<any | null> {
   const payload = JSON.parse(base64UrlToUtf8(p));
   return payload.exp > Date.now() ? payload : null;
 }
-
 
 // --- 5. Main Worker Router ---
 export default {
@@ -274,6 +292,15 @@ export default {
         return json({ chemicals: results });
       }
 
+      // [POST] /api/safety/extract-sds — ให้ AI อ่านไฟล์ SDS ลงฟอร์ม สอ.1 & NFPA ได้ทันที
+      if (path === '/api/safety/extract-sds' && req.method === 'POST') {
+        if (user.role !== 'safety') return json({ error: 'Forbidden' }, 403);
+        const body: any = await req.json();
+        if (!body.sds_base64) return json({ error: 'กรุณาแนบไฟล์ SDS (.pdf)' }, 400);
+        const aiData = await extractSdsWithGemini(env, body.sds_base64);
+        return json(aiData);
+      }
+
       // [POST] /api/requests/new — ช่วงที่ 1: ผู้ขอยื่นสารเคมีใหม่ + อัปโหลด SDS + AI สกัดข้อมูล
       if (path === '/api/requests/new' && req.method === 'POST') {
         const body: any = await req.json();
@@ -294,13 +321,13 @@ export default {
           INSERT INTO chemicals (
             chemical_name, category, container_size, max_order, unit, flash_point_c,
             drive_folder_id, sds_file_url, photo_file_url, extra_doc_url,
-            sor_or_1_json, ghs_codes_json, emergency_json,
+            sor_or_1_json, ghs_codes_json, ppe_json, emergency_json,
             nfpa_health, nfpa_flammability, nfpa_instability, nfpa_special
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(
           body.chemical_name, body.category, body.container_size, body.max_order, body.unit, aiData.flash_point_c,
           driveRes.folderId, driveRes.sdsViewUrl, driveRes.photoUrl, driveRes.extraDocUrl,
-          JSON.stringify(aiData.sor_or_1), JSON.stringify(aiData.ghs_codes), JSON.stringify(aiData.emergency),
+          JSON.stringify(aiData.sor_or_1), JSON.stringify(aiData.ghs_codes), JSON.stringify(aiData.ppe), JSON.stringify(aiData.emergency),
           aiData.nfpa.health, aiData.nfpa.flammability, aiData.nfpa.instability, aiData.nfpa.special
         ).run();
 
@@ -455,14 +482,6 @@ export default {
         ).run();
 
         return json({ requestId, threshold });
-      }
-            // [POST] /api/safety/extract-sds — ให้ AI อ่านไฟล์ SDS ลงฟอร์ม สอ.1 & NFPA ได้ทันที
-      if (path === '/api/safety/extract-sds' && req.method === 'POST') {
-        if (user.role !== 'safety') return json({ error: 'Forbidden' }, 403);
-        const body: any = await req.json();
-        if (!body.sds_base64) return json({ error: 'กรุณาแนบไฟล์ SDS (.pdf)' }, 400);
-        const aiData = await extractSdsWithGemini(env, body.sds_base64);
-        return json(aiData);
       }
 
       return json({ error: 'Not Found' }, 404);
