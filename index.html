@@ -862,9 +862,24 @@
         <div id="editorThresholdBanner" class="alert alert-danger hidden"></div>
 
         <!-- Mode Switcher for Safety -->
-        <div class="action-row" style="margin-bottom:18px;" id="editorModeBar">
+        <div class="action-row" style="margin-bottom:14px;" id="editorModeBar">
           <button type="button" class="btn btn-primary btn-sm" id="modeStage1Btn">ช่วงที่ 1: ตรวจคำขอ &amp; แบบ สอ.1 (.docx)</button>
           <button type="button" class="btn btn-secondary btn-sm" id="modeStage2Btn">ช่วงที่ 2: ป้าย NFPA 704 (.pdf)</button>
+        </div>
+
+        <!-- AI SDS Re-Extract Helper -->
+        <div id="aiExtractBox" style="background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;padding:12px 16px;margin-bottom:18px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:13px;">ตัวช่วย AI อ่านไฟล์ SDS ดึงข้อมูลลงฟอร์ม สอ.1 &amp; NFPA อัตโนมัติ</strong>
+              <div class="help-text">หากช่องด้านล่างยังว่าง สามารถเลือกไฟล์ SDS (.pdf) เพื่อให้ Gemini AI อ่านแปลไทย 16 ข้อ, GHS และขั้นตอนฉุกเฉินลงฟอร์มได้ทันที</div>
+            </div>
+            <div class="action-row">
+              <input type="file" id="aiReextractFile" accept="application/pdf" style="width:auto;max-width:240px;padding:6px 8px;font-size:12px;">
+              <button type="button" class="btn btn-primary btn-sm" id="btnAiExtractSds">ให้ AI อ่าน SDS ลงฟอร์ม</button>
+            </div>
+          </div>
+          <div id="aiExtractStatus" class="alert hidden" style="margin-top:10px;margin-bottom:0;"></div>
         </div>
 
         <!-- STAGE 1 PANEL: สอ.1 & Approval -->
@@ -2262,6 +2277,91 @@
     $('s1Category').addEventListener('change', toggleGeneralStage1UI);
     ['s1NfpaHealth', 's1NfpaFlam', 's1NfpaInst'].forEach(id => {
       $(id).addEventListener('input', checkNfpaMissingWarning);
+    });
+
+    // AI Re-Extract SDS inside Safety Editor
+    function applyAiExtractedData(ai) {
+      const sor1 = ai.sor_or_1 || ai;
+      SOR1_SECTIONS.forEach(sec => {
+        const el = $(`s1_${sec.key}`);
+        if (el && sor1[sec.key]) el.value = sor1[sec.key];
+      });
+
+      if (Array.isArray(ai.ghs_codes) && ai.ghs_codes.length) {
+        renderGhsPicker('s1GhsPicker', ai.ghs_codes);
+        renderGhsPicker('n2GhsPicker', ai.ghs_codes, updateNfpaPreview);
+      }
+
+      const nfpa = ai.nfpa || {};
+      const setNum = (id, val) => { $(id).value = (val !== null && val !== undefined && val !== '') ? val : ''; };
+      setNum('s1NfpaHealth', nfpa.health);
+      setNum('s1NfpaFlam', nfpa.flammability);
+      setNum('s1NfpaInst', nfpa.instability);
+      $('s1NfpaSpec').value = nfpa.special || '';
+      checkNfpaMissingWarning();
+
+      setNum('n2Health', nfpa.health);
+      setNum('n2Flam', nfpa.flammability);
+      setNum('n2React', nfpa.instability);
+      $('n2Spec').value = nfpa.special || '-';
+      if (nfpa.health !== null && nfpa.health !== undefined && NFPA_DESC.health[nfpa.health]) $('n2HealthDesc').value = NFPA_DESC.health[nfpa.health];
+      if (nfpa.flammability !== null && nfpa.flammability !== undefined && NFPA_DESC.flammability[nfpa.flammability]) $('n2FlamDesc').value = NFPA_DESC.flammability[nfpa.flammability];
+      if (nfpa.instability !== null && nfpa.instability !== undefined && NFPA_DESC.reactivity[nfpa.instability]) $('n2ReactDesc').value = NFPA_DESC.reactivity[nfpa.instability];
+
+      const em = ai.emergency || {};
+      if (em.eye || em.first_aid) $('n2FirstAidEye').value = em.eye || em.first_aid || '';
+      if (em.skin) $('n2FirstAidSkin').value = em.skin;
+      if (em.ingestion) $('n2FirstAidIngestion').value = em.ingestion;
+      if (em.inhalation) $('n2FirstAidInhalation').value = em.inhalation;
+      if (em.warning) $('n2Warning').value = em.warning;
+      if (em.fire) $('n2Fire').value = em.fire;
+      if (em.spill) $('n2Spill').value = em.spill;
+
+      if (Array.isArray(ai.ppe) && ai.ppe.length) {
+        document.querySelectorAll('.n2-ppe').forEach(cb => {
+          cb.checked = ai.ppe.includes(cb.value);
+        });
+      }
+
+      updateNfpaPreview();
+    }
+
+    $('btnAiExtractSds').addEventListener('click', async () => {
+      const statusEl = $('aiExtractStatus');
+      hideAlert(statusEl);
+      const file = $('aiReextractFile').files[0];
+      if (!file) {
+        showAlert(statusEl, 'กรุณาเลือกไฟล์ SDS (.pdf) ก่อนกดให้ AI อ่านข้อมูล', 'warning');
+        return;
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        showAlert(statusEl, 'ไฟล์ SDS มีขนาดเกิน 15 MB กรุณาลดขนาดไฟล์ก่อน', 'danger');
+        return;
+      }
+      const btn = $('btnAiExtractSds');
+      btn.disabled = true;
+      btn.textContent = 'กำลังให้ AI อ่านและแปล SDS...';
+      try {
+        const sds_base64 = await fileToBase64(file);
+        const res = await apiFetch('/api/safety/extract-sds', {
+          method: 'POST',
+          body: JSON.stringify({
+            request_id: activeRequest ? activeRequest.id : null,
+            sds_base64
+          })
+        });
+        if (res.ai_warning) {
+          showAlert(statusEl, res.ai_warning, 'danger');
+        } else {
+          applyAiExtractedData(res);
+          showAlert(statusEl, 'AI อ่านและดึงข้อมูลลงฟอร์ม สอ.1 และ NFPA 704 เรียบร้อยแล้ว! กรุณาตรวจสอบความถูกต้องก่อนกด Generate', 'success');
+        }
+      } catch (err) {
+        showAlert(statusEl, `ไม่สามารถเรียก AI ได้: ${err.message}`, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'ให้ AI อ่าน SDS ลงฟอร์ม';
+      }
     });
 
     // Auto-fill Thai NFPA descriptions when Safety changes rating in Stage 2
