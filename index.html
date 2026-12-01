@@ -371,6 +371,31 @@
       border-radius: 8px;
       padding: 12px;
     }
+    .sor1-box-full {
+      grid-column: 1 / -1;
+    }
+    .nfpa-s1-wrap {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .nfpa-s1-wrap .nfpa-input-row {
+      flex: 1;
+      min-width: 260px;
+    }
+    .nfpa-diamond-box {
+      width: 140px;
+      height: 140px;
+      display: grid;
+      place-items: center;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px;
+      flex-shrink: 0;
+    }
     .sor1-box label {
       display: block;
       font-size: 13px;
@@ -910,32 +935,6 @@
             </div>
 
             <div id="s1SorOr1Block">
-              <h3 style="margin:16px 0 8px;font-size:15px;">ค่า NFPA 704 เบื้องต้น (จาก SDS หรือกรอกโดย Safety)</h3>
-              <div id="s1NfpaMissingAlert" class="alert alert-warning hidden">
-                <strong>ไม่พบตัวเลข NFPA 704 ในไฟล์ SDS (ห้าม AI เดา):</strong> กรุณาให้ Safety ตรวจสอบและกรอกค่าตัวเลข 0–4 ด้วยตนเอง
-              </div>
-              <div class="nfpa-input-row" style="margin-bottom:16px;">
-                <div class="nfpa-pill nfpa-pill-blue">
-                  <label for="s1NfpaHealth" style="font-size:12px;font-weight:700;">Health (สีน้ำเงิน 0–4)</label>
-                  <input type="number" id="s1NfpaHealth" min="0" max="4" placeholder="ว่าง (กรอกเอง)">
-                </div>
-                <div class="nfpa-pill nfpa-pill-red">
-                  <label for="s1NfpaFlam" style="font-size:12px;font-weight:700;">Flammability (สีแดง 0–4)</label>
-                  <input type="number" id="s1NfpaFlam" min="0" max="4" placeholder="ว่าง (กรอกเอง)">
-                </div>
-                <div class="nfpa-pill nfpa-pill-yellow">
-                  <label for="s1NfpaInst" style="font-size:12px;font-weight:700;">Reactivity (สีเหลือง 0–4)</label>
-                  <input type="number" id="s1NfpaInst" min="0" max="4" placeholder="ว่าง (กรอกเอง)">
-                </div>
-                <div class="nfpa-pill nfpa-pill-white">
-                  <label for="s1NfpaSpec" style="font-size:12px;font-weight:700;">Specific (สีขาว)</label>
-                  <input type="text" id="s1NfpaSpec" placeholder="เช่น -, W, OX, COR">
-                </div>
-              </div>
-
-              <h3 style="margin:16px 0 8px;font-size:15px;">สัญลักษณ์ความเป็นอันตราย GHS Pictograms (ติ๊กเลือกเพื่อใส่ในเอกสาร)</h3>
-              <div id="s1GhsPicker" class="ghs-grid" style="margin-bottom:18px;"></div>
-
               <h3 style="margin:16px 0 8px;font-size:15px;">แบบ สอ.1 — ข้อมูลความปลอดภัย 16 หัวข้อ (แก้ไขได้ทุกช่อง)</h3>
               <div id="s1SectionsContainer" class="sor1-grid"></div>
 
@@ -1518,14 +1517,114 @@
       return [...$(containerId).querySelectorAll('input[type="checkbox"]:checked')].map(el => el.value);
     }
 
+    function nfpaDiamondSvg(h, f, r, s, size = 124) {
+      const hv = h !== '' && h !== null && h !== undefined ? escapeHtml(h) : '';
+      const fv = f !== '' && f !== null && f !== undefined ? escapeHtml(f) : '';
+      const rv = r !== '' && r !== null && r !== undefined ? escapeHtml(r) : '';
+      const sv = s && s !== '-' ? escapeHtml(s) : '';
+      return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+        <polygon points="60,4 88,32 60,60 32,32" fill="#FF0000" stroke="#000000" stroke-width="2.5"/>
+        <polygon points="32,32 60,60 32,88 4,60" fill="#0066FF" stroke="#000000" stroke-width="2.5"/>
+        <polygon points="88,32 116,60 88,88 60,60" fill="#FFFF00" stroke="#000000" stroke-width="2.5"/>
+        <polygon points="60,60 88,88 60,116 32,88" fill="#FFFFFF" stroke="#000000" stroke-width="2.5"/>
+        <text x="60" y="39" text-anchor="middle" font-family="Tahoma, sans-serif" font-size="20" font-weight="700" fill="#000000">${fv}</text>
+        <text x="32" y="67" text-anchor="middle" font-family="Tahoma, sans-serif" font-size="20" font-weight="700" fill="#000000">${hv}</text>
+        <text x="88" y="67" text-anchor="middle" font-family="Tahoma, sans-serif" font-size="20" font-weight="700" fill="#000000">${rv}</text>
+        <text x="60" y="95" text-anchor="middle" font-family="Tahoma, sans-serif" font-size="14" font-weight="700" fill="#000000">${sv}</text>
+      </svg>`;
+    }
+
+    function updateS1NfpaDiamond() {
+      const hEl = $('s1NfpaHealth');
+      const fEl = $('s1NfpaFlam');
+      const iEl = $('s1NfpaInst');
+      const sEl = $('s1NfpaSpec');
+      if (!hEl) return;
+      const h = hEl.value;
+      const f = fEl.value;
+      const i = iEl.value;
+      const s = sEl.value.trim();
+      const warn = $('s1NfpaMissingAlert');
+      if (warn) warn.classList.toggle('hidden', !(h === '' || f === '' || i === ''));
+      const pv = $('s1NfpaDiamondPreview');
+      if (pv) pv.innerHTML = nfpaDiamondSvg(h, f, i, s, 124);
+    }
+
     function buildSor1Inputs() {
       const box = $('s1SectionsContainer');
-      box.innerHTML = SOR1_SECTIONS.map(sec => `
-        <div class="sor1-box">
-          <label for="s1_${sec.key}">${sec.label}</label>
-          <textarea id="s1_${sec.key}" rows="3" placeholder="กรอกหรือตรวจแก้ข้อมูลข้อนี้..."></textarea>
-        </div>
-      `).join('');
+      box.innerHTML = SOR1_SECTIONS.map(sec => {
+        if (sec.key === 'section_2') {
+          return `
+            <div class="sor1-box sor1-box-full">
+              <label for="s1_section_2">${sec.label}</label>
+              <textarea id="s1_section_2" rows="3" placeholder="กรอกหรือตรวจแก้ข้อมูลความเป็นอันตรายข้อ 2..."></textarea>
+              <div style="margin-top:12px;">
+                <label style="margin-bottom:8px;">สัญลักษณ์ความเป็นอันตราย GHS Pictograms (ติ๊กเลือกเพื่อแทรกรูปลงในข้อ 2 ของแบบ สอ.1)</label>
+                <div id="s1GhsPicker" class="ghs-grid"></div>
+              </div>
+            </div>
+          `;
+        }
+        if (sec.key === 'section_16') {
+          return `
+            <div class="sor1-box sor1-box-full">
+              <label for="s1_section_16">${sec.label}</label>
+              <textarea id="s1_section_16" rows="3" placeholder="กรอกหรือตรวจแก้ข้อมูลอื่นๆ ข้อ 16 (แหล่งข้อมูล / เอกสารอ้างอิง)..."></textarea>
+              <div style="margin-top:12px;">
+                <label style="margin-bottom:6px;">16.1 สัญลักษณ์ NFPA 704 (เลือกตัวเลขเพื่อแทรกรูปเพชร 4 สีลงในข้อ 16.1 ของแบบ สอ.1)</label>
+                <div id="s1NfpaMissingAlert" class="alert alert-warning hidden" style="margin-bottom:10px;">
+                  <strong>ไม่พบตัวเลข NFPA 704 ในไฟล์ SDS (ห้าม AI เดา):</strong> กรุณาให้ Safety ตรวจสอบและเลือกค่าตัวเลข 0–4 ด้วยตนเอง
+                </div>
+                <div class="nfpa-s1-wrap">
+                  <div class="nfpa-input-row">
+                    <div class="nfpa-pill nfpa-pill-blue">
+                      <label for="s1NfpaHealth" style="font-size:12px;font-weight:700;">Health (สีน้ำเงิน 0–4)</label>
+                      <select id="s1NfpaHealth">
+                        <option value="">-- ว่าง --</option>
+                        <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+                      </select>
+                    </div>
+                    <div class="nfpa-pill nfpa-pill-red">
+                      <label for="s1NfpaFlam" style="font-size:12px;font-weight:700;">Flammability (สีแดง 0–4)</label>
+                      <select id="s1NfpaFlam">
+                        <option value="">-- ว่าง --</option>
+                        <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+                      </select>
+                    </div>
+                    <div class="nfpa-pill nfpa-pill-yellow">
+                      <label for="s1NfpaInst" style="font-size:12px;font-weight:700;">Reactivity (สีเหลือง 0–4)</label>
+                      <select id="s1NfpaInst">
+                        <option value="">-- ว่าง --</option>
+                        <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+                      </select>
+                    </div>
+                    <div class="nfpa-pill nfpa-pill-white">
+                      <label for="s1NfpaSpec" style="font-size:12px;font-weight:700;">Specific (สีขาว)</label>
+                      <input type="text" id="s1NfpaSpec" placeholder="เช่น -, W, OX, COR">
+                    </div>
+                  </div>
+                  <div class="nfpa-diamond-box" id="s1NfpaDiamondPreview"></div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="sor1-box">
+            <label for="s1_${sec.key}">${sec.label}</label>
+            <textarea id="s1_${sec.key}" rows="3" placeholder="กรอกหรือตรวจแก้ข้อมูลข้อนี้..."></textarea>
+          </div>
+        `;
+      }).join('');
+
+      ['s1NfpaHealth', 's1NfpaFlam', 's1NfpaInst', 's1NfpaSpec'].forEach(id => {
+        const el = $(id);
+        if (el) {
+          el.addEventListener('change', updateS1NfpaDiamond);
+          el.addEventListener('input', updateS1NfpaDiamond);
+        }
+      });
+      updateS1NfpaDiamond();
     }
 
     // --- Navigation ---
@@ -1802,12 +1901,6 @@
       $('s1BemSdsNo').value = r.bem_sds_no || '';
       $('s1ReviewNote').value = r.review_note || '';
 
-      $('s1NfpaHealth').value = r.nfpa_health !== null && r.nfpa_health !== undefined ? r.nfpa_health : '';
-      $('s1NfpaFlam').value = r.nfpa_flammability !== null && r.nfpa_flammability !== undefined ? r.nfpa_flammability : '';
-      $('s1NfpaInst').value = r.nfpa_instability !== null && r.nfpa_instability !== undefined ? r.nfpa_instability : '';
-      $('s1NfpaSpec').value = r.nfpa_special || '';
-      checkNfpaMissingWarning();
-
       const ghsCodes = safeJsonParse(r.ghs_codes_json, []);
       renderGhsPicker('s1GhsPicker', ghsCodes);
 
@@ -1816,6 +1909,11 @@
         const el = $(`s1_${sec.key}`);
         if (el) el.value = sor1[sec.key] || '';
       });
+      $('s1NfpaHealth').value = r.nfpa_health !== null && r.nfpa_health !== undefined ? String(r.nfpa_health) : '';
+      $('s1NfpaFlam').value = r.nfpa_flammability !== null && r.nfpa_flammability !== undefined ? String(r.nfpa_flammability) : '';
+      $('s1NfpaInst').value = r.nfpa_instability !== null && r.nfpa_instability !== undefined ? String(r.nfpa_instability) : '';
+      $('s1NfpaSpec').value = r.nfpa_special || '';
+      updateS1NfpaDiamond();
       toggleGeneralStage1UI();
 
       // Stage 2 (NFPA) populate
@@ -1864,14 +1962,6 @@
       $('n2ApprovedBy').value = em.approved_by || '';
 
       updateNfpaPreview();
-    }
-
-    function checkNfpaMissingWarning() {
-      const h = $('s1NfpaHealth').value;
-      const f = $('s1NfpaFlam').value;
-      const i = $('s1NfpaInst').value;
-      const missing = (h === '' || f === '' || i === '');
-      $('s1NfpaMissingAlert').classList.toggle('hidden', !missing);
     }
 
     function toggleGeneralStage1UI() {
@@ -1971,10 +2061,109 @@
       return `<w:p><w:pPr>${jc}<w:spacing w:after="100"/></w:pPr>${runs}</w:p>`;
     }
 
+    function svgToPngBase64(svgStr, size = 180) {
+      return new Promise(resolve => {
+        const img = new Image();
+        const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(img, 0, 0, size, size);
+          URL.revokeObjectURL(url);
+          const dataUrl = canvas.toDataURL('image/png');
+          resolve(dataUrl.slice(dataUrl.indexOf(',') + 1));
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(null);
+        };
+        img.src = url;
+      });
+    }
+
+    function renderNfpaDiamondPngBase64(h, f, r, s, size = 260) {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+
+      const m = size / 2;
+      const q = size * 0.23;
+      const drawQuad = (cx, cy, fill) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - q);
+        ctx.lineTo(cx + q, cy);
+        ctx.lineTo(cx, cy + q);
+        ctx.lineTo(cx - q, cy);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.lineWidth = Math.max(3, size * 0.018);
+        ctx.strokeStyle = '#000000';
+        ctx.stroke();
+      };
+
+      drawQuad(m, m - q, '#FF0000'); // Top: Flammability (Red)
+      drawQuad(m - q, m, '#0066FF'); // Left: Health (Blue)
+      drawQuad(m + q, m, '#FFFF00'); // Right: Reactivity (Yellow)
+      drawQuad(m, m + q, '#FFFFFF'); // Bottom: Specific (White)
+
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `bold ${Math.round(size * 0.17)}px Tahoma, sans-serif`;
+      if (f !== '' && f !== null && f !== undefined) ctx.fillText(String(f), m, m - q);
+      if (h !== '' && h !== null && h !== undefined) ctx.fillText(String(h), m - q, m);
+      if (r !== '' && r !== null && r !== undefined) ctx.fillText(String(r), m + q, m);
+      if (s && s !== '-') {
+        ctx.font = `bold ${Math.round(size * 0.12)}px Tahoma, sans-serif`;
+        ctx.fillText(String(s), m, m + q);
+      }
+
+      const dataUrl = canvas.toDataURL('image/png');
+      return dataUrl.slice(dataUrl.indexOf(',') + 1);
+    }
+
+    function makeDocxInlineImageRun(rId, docPrId, cx, cy, name) {
+      return `<w:r><w:drawing>
+        <wp:inline distT="0" distB="0" distL="0" distR="0">
+          <wp:extent cx="${cx}" cy="${cy}"/>
+          <wp:effectExtent l="0" t="0" r="0" b="0"/>
+          <wp:docPr id="${docPrId}" name="${xmlEscape(name)}"/>
+          <wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>
+          <a:graphic>
+            <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+              <pic:pic>
+                <pic:nvPicPr>
+                  <pic:cNvPr id="${docPrId}" name="${xmlEscape(name)}"/>
+                  <pic:cNvPicPr/>
+                </pic:nvPicPr>
+                <pic:blipFill>
+                  <a:blip r:embed="${rId}"/>
+                  <a:stretch><a:fillRect/></a:stretch>
+                </pic:blipFill>
+                <pic:spPr>
+                  <a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>
+                  <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+                </pic:spPr>
+              </pic:pic>
+            </a:graphicData>
+          </a:graphic>
+        </wp:inline>
+      </w:drawing></w:r>`;
+    }
+
     async function buildSorOr1Docx() {
       const now = new Date();
       const thaiMonths = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
-      const dateLine = `วันที่ ${now.getDate()}  เดือน ${thaiMonths[now.getMonth()]}  พ.ศ. ${now.getFullYear() + 543}`;
+      const dateLine = `วันที่ …${now.getDate()}…  เดือน …${thaiMonths[now.getMonth()]}…  พ.ศ. …${now.getFullYear() + 543}…`;
       const chemName = activeRequest ? activeRequest.chemical_name : 'Chemical';
       const ghsSelected = getCheckedGhs('s1GhsPicker');
       const ghsNames = ghsSelected.map(c => {
@@ -1982,10 +2171,32 @@
         return g ? `${g.code} (${g.name})` : c;
       }).join(', ') || '-';
 
-      const h = $('s1NfpaHealth').value || '-';
-      const f = $('s1NfpaFlam').value || '-';
-      const i = $('s1NfpaInst').value || '-';
-      const s = $('s1NfpaSpec').value || '-';
+      const h = $('s1NfpaHealth') ? $('s1NfpaHealth').value : '';
+      const f = $('s1NfpaFlam') ? $('s1NfpaFlam').value : '';
+      const ins = $('s1NfpaInst') ? $('s1NfpaInst').value : '';
+      const sp = $('s1NfpaSpec') ? $('s1NfpaSpec').value.trim() : '';
+
+      // Prepare embedded PNG images (GHS pictograms for Section 2 + NFPA diamond for Section 16.1)
+      const mediaFiles = [];
+      let nextRelNum = 10;
+      let nextDocPrId = 1;
+
+      const ghsRuns = [];
+      for (const code of ghsSelected) {
+        const b64 = await svgToPngBase64(ghsSvg(code, 180), 180);
+        if (b64) {
+          const rId = `rId${nextRelNum++}`;
+          const fileName = `ghs_${code}.png`;
+          mediaFiles.push({ rId, fileName, b64 });
+          ghsRuns.push(makeDocxInlineImageRun(rId, nextDocPrId++, 648000, 648000, code));
+          ghsRuns.push(`<w:r><w:t xml:space="preserve">  </w:t></w:r>`);
+        }
+      }
+
+      const nfpaB64 = renderNfpaDiamondPngBase64(h, f, ins, sp, 260);
+      const nfpaRId = `rId${nextRelNum++}`;
+      mediaFiles.push({ rId: nfpaRId, fileName: 'nfpa_704.png', b64: nfpaB64 });
+      const nfpaImgRun = makeDocxInlineImageRun(nfpaRId, nextDocPrId++, 1152000, 1152000, 'NFPA704');
 
       let bodyXml = '';
       bodyXml += makeDocxParagraph('แบบ สอ.1', { bold: true, size: 32, align: 'center' });
@@ -2000,11 +2211,18 @@
         bodyXml += makeDocxParagraph(sec.label, { bold: true, size: 24 });
         const val = $(`s1_${sec.key}`).value.trim() || '-';
         bodyXml += makeDocxParagraph(val, { size: 22 });
+
         if (sec.key === 'section_2') {
-          bodyXml += makeDocxParagraph(`สัญลักษณ์ GHS ที่เลือก: ${ghsNames}`, { bold: true, size: 22, color: 'ED0000' });
+          if (ghsRuns.length) {
+            bodyXml += `<w:p><w:pPr><w:spacing w:before="60" w:after="100"/></w:pPr>${ghsRuns.join('')}</w:p>`;
+          }
+          bodyXml += makeDocxParagraph(`สัญลักษณ์ GHS: ${ghsNames}`, { bold: true, size: 20, color: 'ED0000' });
         }
+
         if (sec.key === 'section_16') {
-          bodyXml += makeDocxParagraph(`16.1 สัญลักษณ์ NFPA 704: Health = ${h} | Flammability = ${f} | Reactivity = ${i} | Specific = ${s}`, { bold: true, size: 22 });
+          const nfpaSummary = `Health = ${h || '-'} | Flammability = ${f || '-'} | Reactivity = ${ins || '-'} | Specific = ${sp || '-'}`;
+          bodyXml += makeDocxParagraph(`16.1 สัญลักษณ์ NFPA: (${nfpaSummary})`, { bold: true, size: 22 });
+          bodyXml += `<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:before="60" w:after="120"/></w:pPr>${nfpaImgRun}</w:p>`;
         }
       });
 
@@ -2016,7 +2234,11 @@
       bodyXml += makeDocxParagraph($('s1CompanyName').value.trim(), { align: 'center', size: 20 });
 
       const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+            xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+            xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+            xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
   <w:body>
     ${bodyXml}
     <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080"/></w:sectPr>
@@ -2032,13 +2254,29 @@
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="png" ContentType="image/png"/>
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 </Types>`);
       zip.folder('_rels').file('.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
 </Relationships>`);
-      zip.folder('word').file('document.xml', docXml);
+
+      const wordFolder = zip.folder('word');
+      wordFolder.file('document.xml', docXml);
+
+      const relItems = mediaFiles.map(m =>
+        `<Relationship Id="${m.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.fileName}"/>`
+      ).join('\n  ');
+      wordFolder.folder('_rels').file('document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  ${relItems}
+</Relationships>`);
+
+      const mediaFolder = wordFolder.folder('media');
+      mediaFiles.forEach(m => {
+        mediaFolder.file(m.fileName, m.b64, { base64: true });
+      });
 
       const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
       const base64 = await zip.generateAsync({ type: 'base64' });
@@ -2275,9 +2513,6 @@
     $('modeStage1Btn').addEventListener('click', () => setEditorMode(1));
     $('modeStage2Btn').addEventListener('click', () => setEditorMode(2));
     $('s1Category').addEventListener('change', toggleGeneralStage1UI);
-    ['s1NfpaHealth', 's1NfpaFlam', 's1NfpaInst'].forEach(id => {
-      $(id).addEventListener('input', checkNfpaMissingWarning);
-    });
 
     // AI Re-Extract SDS inside Safety Editor
     function applyAiExtractedData(ai) {
@@ -2293,12 +2528,12 @@
       }
 
       const nfpa = ai.nfpa || {};
-      const setNum = (id, val) => { $(id).value = (val !== null && val !== undefined && val !== '') ? val : ''; };
+      const setNum = (id, val) => { const el = $(id); if (el) el.value = (val !== null && val !== undefined && val !== '') ? String(val) : ''; };
       setNum('s1NfpaHealth', nfpa.health);
       setNum('s1NfpaFlam', nfpa.flammability);
       setNum('s1NfpaInst', nfpa.instability);
-      $('s1NfpaSpec').value = nfpa.special || '';
-      checkNfpaMissingWarning();
+      if ($('s1NfpaSpec')) $('s1NfpaSpec').value = nfpa.special || '';
+      updateS1NfpaDiamond();
 
       setNum('n2Health', nfpa.health);
       setNum('n2Flam', nfpa.flammability);
@@ -2441,10 +2676,10 @@
           sor_or_1,
           ghs_codes: getCheckedGhs('s1GhsPicker'),
           nfpa: {
-            health: $('s1NfpaHealth').value === '' ? null : Number($('s1NfpaHealth').value),
-            flammability: $('s1NfpaFlam').value === '' ? null : Number($('s1NfpaFlam').value),
-            instability: $('s1NfpaInst').value === '' ? null : Number($('s1NfpaInst').value),
-            special: $('s1NfpaSpec').value.trim() || null
+            health: ($('s1NfpaHealth') && $('s1NfpaHealth').value !== '') ? Number($('s1NfpaHealth').value) : (activeRequest.nfpa_health ?? null),
+            flammability: ($('s1NfpaFlam') && $('s1NfpaFlam').value !== '') ? Number($('s1NfpaFlam').value) : (activeRequest.nfpa_flammability ?? null),
+            instability: ($('s1NfpaInst') && $('s1NfpaInst').value !== '') ? Number($('s1NfpaInst').value) : (activeRequest.nfpa_instability ?? null),
+            special: ($('s1NfpaSpec') && $('s1NfpaSpec').value.trim()) ? $('s1NfpaSpec').value.trim() : (activeRequest.nfpa_special ?? null)
           },
           review_note: note,
           sor_or_1_docx_base64
