@@ -897,11 +897,11 @@
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
             <div>
               <strong style="font-size:13px;">ตัวช่วย AI อ่านไฟล์ SDS ดึงข้อมูลลงฟอร์ม สอ.1 &amp; NFPA อัตโนมัติ</strong>
-              <div class="help-text">หากช่องด้านล่างยังว่าง สามารถเลือกไฟล์ SDS (.pdf) เพื่อให้ Gemini AI อ่านแปลไทย 16 ข้อ, GHS และขั้นตอนฉุกเฉินลงฟอร์มได้ทันที</div>
+              <div class="help-text">กดปุ่มด้านขวาเพื่อดึงไฟล์ SDS จาก Google Drive ของคำขอนี้มาให้ AI แปลไทยลงฟอร์มได้ทันที (ไม่ต้องเลือกไฟล์ใหม่)</div>
             </div>
             <div class="action-row">
-              <input type="file" id="aiReextractFile" accept="application/pdf" style="width:auto;max-width:240px;padding:6px 8px;font-size:12px;">
               <button type="button" class="btn btn-primary btn-sm" id="btnAiExtractSds">ให้ AI อ่าน SDS ลงฟอร์ม</button>
+              <input type="file" id="aiReextractFile" accept="application/pdf" title="เลือกไฟล์ PDF ใหม่ (ไม่บังคับ — หากไม่เลือกจะดึงจาก Google Drive อัตโนมัติ)" style="width:auto;max-width:210px;padding:6px 8px;font-size:12px;">
             </div>
           </div>
           <div id="aiExtractStatus" class="alert hidden" style="margin-top:10px;margin-bottom:0;"></div>
@@ -2565,31 +2565,34 @@
       const statusEl = $('aiExtractStatus');
       hideAlert(statusEl);
       const file = $('aiReextractFile').files[0];
-      if (!file) {
-        showAlert(statusEl, 'กรุณาเลือกไฟล์ SDS (.pdf) ก่อนกดให้ AI อ่านข้อมูล', 'warning');
+      if (!file && (!activeRequest || !activeRequest.sds_file_url)) {
+        showAlert(statusEl, 'ไม่พบลิงก์ไฟล์ SDS ใน Google Drive ของคำขอนี้ กรุณาเลือกไฟล์ SDS (.pdf) จากเครื่อง', 'warning');
         return;
       }
-      if (file.size > 15 * 1024 * 1024) {
+      if (file && file.size > 15 * 1024 * 1024) {
         showAlert(statusEl, 'ไฟล์ SDS มีขนาดเกิน 15 MB กรุณาลดขนาดไฟล์ก่อน', 'danger');
         return;
       }
       const btn = $('btnAiExtractSds');
       btn.disabled = true;
-      btn.textContent = 'กำลังให้ AI อ่านและแปล SDS...';
+      btn.textContent = file ? 'กำลังให้ AI อ่านและแปล SDS...' : 'กำลังดึง SDS จาก Drive และให้ AI แปล...';
       try {
-        const sds_base64 = await fileToBase64(file);
+        const payload = {
+          request_id: activeRequest ? activeRequest.id : null,
+          sds_file_url: activeRequest ? activeRequest.sds_file_url : null
+        };
+        if (file) {
+          payload.sds_base64 = await fileToBase64(file);
+        }
         const res = await apiFetch('/api/safety/extract-sds', {
           method: 'POST',
-          body: JSON.stringify({
-            request_id: activeRequest ? activeRequest.id : null,
-            sds_base64
-          })
+          body: JSON.stringify(payload)
         });
         if (res.ai_warning) {
           showAlert(statusEl, res.ai_warning, 'danger');
         } else {
           applyAiExtractedData(res);
-          showAlert(statusEl, 'AI อ่านและดึงข้อมูลลงฟอร์ม สอ.1 และ NFPA 704 เรียบร้อยแล้ว! กรุณาตรวจสอบความถูกต้องก่อนกด Generate', 'success');
+          showAlert(statusEl, 'AI ดึงไฟล์ SDS และกรอกข้อมูลลงฟอร์ม สอ.1 & NFPA 704 เรียบร้อยแล้ว! กรุณาตรวจสอบความถูกต้องก่อนกด Generate', 'success');
         }
       } catch (err) {
         showAlert(statusEl, `ไม่สามารถเรียก AI ได้: ${err.message}`, 'danger');
