@@ -1009,17 +1009,38 @@
               <div class="nfpa-input-row" style="margin-bottom:12px;">
                 <div class="nfpa-pill nfpa-pill-blue">
                   <label for="n2Health" style="font-size:12px;font-weight:700;">Health (0–4)</label>
-                  <input type="number" id="n2Health" min="0" max="4" placeholder="-">
+                  <select id="n2Health">
+                    <option value="">-- เลือก Health (0–4) --</option>
+                    <option value="0">0 - ปลอดภัย ไม่อันตราย</option>
+                    <option value="1">1 - อันตรายน้อย อาจทำให้เกิดการระคายเคือง</option>
+                    <option value="2">2 - อันตรายปานกลาง อาจเกิดอันตราย หากสูดหายใจเข้าไป</option>
+                    <option value="3">3 - อันตรายสูง ทำให้เกิดการกัดกร่อน หรือเป็นพิษ ควรหลีกเลี่ยงการสัมผัสหรือสูดหายใจเข้าไป</option>
+                    <option value="4">4 - อันตรายถึงตาย ต้องใช้อุปกรณ์ป้องกันชนิดพิเศษ</option>
+                  </select>
                   <input type="text" id="n2HealthDesc" style="margin-top:6px;font-size:12px;" placeholder="คำอธิบายอันตรายต่อสุขภาพ">
                 </div>
                 <div class="nfpa-pill nfpa-pill-red">
                   <label for="n2Flam" style="font-size:12px;font-weight:700;">Flammability (0–4)</label>
-                  <input type="number" id="n2Flam" min="0" max="4" placeholder="-">
+                  <select id="n2Flam">
+                    <option value="">-- เลือก Flammability (0–4) --</option>
+                    <option value="0">0 - ไม่ติดไฟ</option>
+                    <option value="1">1 - จุดวาบไฟ สูงกว่า 93 องศาเซลเซียส</option>
+                    <option value="2">2 - จุดวาบไฟ ต่ำกว่า 93 องศาเซลเซียส</option>
+                    <option value="3">3 - จุดวาบไฟ ต่ำกว่า 38 องศาเซลเซียส</option>
+                    <option value="4">4 - จุดวาบไฟ ต่ำกว่า 22 องศาเซลเซียส</option>
+                  </select>
                   <input type="text" id="n2FlamDesc" style="margin-top:6px;font-size:12px;" placeholder="คำอธิบายความไวไฟ">
                 </div>
                 <div class="nfpa-pill nfpa-pill-yellow">
                   <label for="n2React" style="font-size:12px;font-weight:700;">Reactivity (0–4)</label>
-                  <input type="number" id="n2React" min="0" max="4" placeholder="-">
+                  <select id="n2React">
+                    <option value="">-- เลือก Reactivity (0–4) --</option>
+                    <option value="0">0 - ไม่ไวต่อการเกิดปฏิกิริยา</option>
+                    <option value="1">1 - อาจเกิดปฏิกิริยา เมื่อโดนความร้อน</option>
+                    <option value="2">2 - ไวต่อการเกิดปฏิกิริยารุนแรง</option>
+                    <option value="3">3 - ความร้อน หรือการกระแทก อาจทำให้เกิดการระเบิดได้</option>
+                    <option value="4">4 - เกิดระเบิดได้</option>
+                  </select>
                   <input type="text" id="n2ReactDesc" style="margin-top:6px;font-size:12px;" placeholder="คำอธิบายความไวต่อปฏิกิริยา">
                 </div>
                 <div class="nfpa-pill nfpa-pill-white">
@@ -1030,19 +1051,30 @@
 
               <div class="form-grid">
                 <div class="form-group">
-                  <label for="n2StorageClass">ประเภทสาร (Storage Class — TRGS 510)</label>
+                  <label for="n2StorageClass">การจัดเก็บ (Storage Class)</label>
                   <select id="n2StorageClass">
-                    <option value="">-- เลือกประเภทสาร --</option>
-                    <option value="2A | ก๊าซอัด ก๊าซเหลว หรือก๊าซละลายภายใต้ความดัน">2A | ก๊าซอัด ก๊าซเหลว หรือก๊าซละลายภายใต้ความดัน</option>
-                    <option value="2B | ละอองลอย (Aerosols)">2B | ละอองลอย (Aerosols)</option>
-                    <option value="3 | ของเหลวไวไฟ (Flammable liquids)">3 | ของเหลวไวไฟ (Flammable liquids)</option>
+                    <option value="">-- เลือกการจัดเก็บ --</option>
+                    <option value="1 | วัตถุระเบิด">1 | วัตถุระเบิด</option>
+                    <option value="2A | ก๊าซอัด ท่อก๊าซ หรือก๊าซละลายภายใต้ความดัน">2A | ก๊าซอัด ท่อก๊าซ หรือก๊าซละลายภายใต้ความดัน</option>
+                    <option value="2B | ก๊าซภายใต้ความดันในภาชนะบรรจุขนาดเล็ก กระป๋องสเปรย์">2B | ก๊าซภายใต้ความดันในภาชนะบรรจุขนาดเล็ก กระป๋องสเปรย์</option>
+                    <option value="3A | ของเหลวไวไฟ จุดวาบไฟน้อยกว่า 60˚C">3A | ของเหลวไวไฟ จุดวาบไฟน้อยกว่า 60˚C</option>
+                    <option value="3B | ของเหลวไวไฟ จุดวาบไฟ 60-93˚C ผสมน้ำไม่ได้">3B | ของเหลวไวไฟ จุดวาบไฟ 60-93˚C ผสมน้ำไม่ได้</option>
+                    <option value="4.1A | ของแข็งไวไฟ ระเบิดได้">4.1A | ของแข็งไวไฟ ระเบิดได้</option>
                     <option value="4.1B | ของแข็งไวไฟ">4.1B | ของแข็งไวไฟ</option>
-                    <option value="5.1B | สารออกซิไดซ์">5.1B | สารออกซิไดซ์</option>
-                    <option value="6.1C | ของเหลว/ของแข็งที่เป็นพิษและติดไฟได้">6.1C | ของเหลว/ของแข็งที่เป็นพิษและติดไฟได้</option>
-                    <option value="8A | สารกัดกร่อนที่ติดไฟได้">8A | สารกัดกร่อนที่ติดไฟได้</option>
-                    <option value="8B | สารกัดกร่อนที่ไม่ติดไฟ">8B | สารกัดกร่อนที่ไม่ติดไฟ</option>
+                    <option value="4.2 | สารที่มีความเสี่ยงลุกติดไฟได้เอง">4.2 | สารที่มีความเสี่ยงลุกติดไฟได้เอง</option>
+                    <option value="4.3 | สารที่ให้ก๊าซไวไฟเมื่อสัมผัสกับน้ำ">4.3 | สารที่ให้ก๊าซไวไฟเมื่อสัมผัสกับน้ำ</option>
+                    <option value="5.1A | สารออกซิไดซ์ ไวต่อการทำปฏิกิริยามาก">5.1A | สารออกซิไดซ์ ไวต่อการทำปฏิกิริยามาก</option>
+                    <option value="5.1B | สารออกซิไดซ์ ไวต่อการทำปฏิกิริยาปานกลาง">5.1B | สารออกซิไดซ์ ไวต่อการทำปฏิกิริยาปานกลาง</option>
+                    <option value="5.1C | สารออกซิไดซ์ Ammonium nitrate">5.1C | สารออกซิไดซ์ Ammonium nitrate</option>
+                    <option value="5.2 | สารเปอร์ออกไซด์อินทรีย์">5.2 | สารเปอร์ออกไซด์อินทรีย์</option>
+                    <option value="6.1A | สารติดไฟที่มีคุณสมบัติความเป็นพิษ">6.1A | สารติดไฟที่มีคุณสมบัติความเป็นพิษ</option>
+                    <option value="6.1B | สารติดไม่ไฟที่มีคุณสมบัติความเป็นพิษ">6.1B | สารติดไม่ไฟที่มีคุณสมบัติความเป็นพิษ</option>
+                    <option value="6.2 | สารติดเชื้อ">6.2 | สารติดเชื้อ</option>
+                    <option value="7 | วัสดุกัมมันตรังสี">7 | วัสดุกัมมันตรังสี</option>
+                    <option value="8A | สารติดไฟที่มีคุณสมบัติสารกัดกร่อน">8A | สารติดไฟที่มีคุณสมบัติสารกัดกร่อน</option>
+                    <option value="8B | สารไม่ติดไฟที่มีคุณสมบัติสารกัดกร่อน">8B | สารไม่ติดไฟที่มีคุณสมบัติสารกัดกร่อน</option>
                     <option value="10 | ของเหลวติดไฟ ที่มีความหนืด">10 | ของเหลวติดไฟ ที่มีความหนืด</option>
-                    <option value="11 | ของแข็งติดไฟได้">11 | ของแข็งติดไฟได้</option>
+                    <option value="11 | ของแข็งติดไฟ">11 | ของแข็งติดไฟ</option>
                     <option value="12 | ของเหลวไม่ติดไฟ">12 | ของเหลวไม่ติดไฟ</option>
                     <option value="13 | ของแข็งไม่ติดไฟ">13 | ของแข็งไม่ติดไฟ</option>
                   </select>
@@ -1337,27 +1369,53 @@
 
     const NFPA_DESC = {
       health: {
-        0: 'อันตรายปกติ (ไม่มีอันตรายพิเศษ)',
-        1: 'อันตรายเล็กน้อย อาจระคายเคือง',
+        0: 'ปลอดภัย ไม่อันตราย',
+        1: 'อันตรายน้อย อาจทำให้เกิดการระคายเคือง',
         2: 'อันตรายปานกลาง อาจเกิดอันตราย หากสูดหายใจเข้าไป',
-        3: 'อันตรายสูง อาจบาดเจ็บรุนแรงหรือชั่วคราว',
-        4: 'อันตรายร้ายแรงถึงชีวิต'
+        3: 'อันตรายสูง ทำให้เกิดการกัดกร่อน หรือเป็นพิษ ควรหลีกเลี่ยงการสัมผัสหรือสูดหายใจเข้าไป',
+        4: 'อันตรายถึงตาย ต้องใช้อุปกรณ์ป้องกันชนิดพิเศษ'
       },
       flammability: {
         0: 'ไม่ติดไฟ',
-        1: 'ต้องได้รับความร้อนสูงก่อนติดไฟ (จุดวาบไฟ > 93 °C)',
+        1: 'จุดวาบไฟ สูงกว่า 93 องศาเซลเซียส',
         2: 'จุดวาบไฟ ต่ำกว่า 93 องศาเซลเซียส',
-        3: 'ไวไฟสูง จุดวาบไฟ ต่ำกว่า 37.8 องศาเซลเซียส',
-        4: 'ไวไฟอย่างยิ่ง จุดวาบไฟ ต่ำกว่า 22.8 องศาเซลเซียส'
+        3: 'จุดวาบไฟ ต่ำกว่า 38 องศาเซลเซียส',
+        4: 'จุดวาบไฟ ต่ำกว่า 22 องศาเซลเซียส'
       },
       reactivity: {
         0: 'ไม่ไวต่อการเกิดปฏิกิริยา',
-        1: 'ไม่เสถียรเมื่อได้รับความร้อนหรือความดันสูง',
-        2: 'เกิดปฏิกิริยาเคมีรุนแรงได้เมื่อได้รับความร้อน/น้ำ',
-        3: 'อาจระเบิดได้เมื่อได้รับแรงกระแทกหรือความร้อน',
-        4: 'ระเบิดได้ง่ายที่อุณหภูมิและความดันปกติ'
+        1: 'อาจเกิดปฏิกิริยา เมื่อโดนความร้อน',
+        2: 'ไวต่อการเกิดปฏิกิริยารุนแรง',
+        3: 'ความร้อน หรือการกระแทก อาจทำให้เกิดการระเบิดได้',
+        4: 'เกิดระเบิดได้'
       }
     };
+
+    const STORAGE_CLASS_LIST = [
+      '1 | วัตถุระเบิด',
+      '2A | ก๊าซอัด ท่อก๊าซ หรือก๊าซละลายภายใต้ความดัน',
+      '2B | ก๊าซภายใต้ความดันในภาชนะบรรจุขนาดเล็ก กระป๋องสเปรย์',
+      '3A | ของเหลวไวไฟ จุดวาบไฟน้อยกว่า 60˚C',
+      '3B | ของเหลวไวไฟ จุดวาบไฟ 60-93˚C ผสมน้ำไม่ได้',
+      '4.1A | ของแข็งไวไฟ ระเบิดได้',
+      '4.1B | ของแข็งไวไฟ',
+      '4.2 | สารที่มีความเสี่ยงลุกติดไฟได้เอง',
+      '4.3 | สารที่ให้ก๊าซไวไฟเมื่อสัมผัสกับน้ำ',
+      '5.1A | สารออกซิไดซ์ ไวต่อการทำปฏิกิริยามาก',
+      '5.1B | สารออกซิไดซ์ ไวต่อการทำปฏิกิริยาปานกลาง',
+      '5.1C | สารออกซิไดซ์ Ammonium nitrate',
+      '5.2 | สารเปอร์ออกไซด์อินทรีย์',
+      '6.1A | สารติดไฟที่มีคุณสมบัติความเป็นพิษ',
+      '6.1B | สารติดไม่ไฟที่มีคุณสมบัติความเป็นพิษ',
+      '6.2 | สารติดเชื้อ',
+      '7 | วัสดุกัมมันตรังสี',
+      '8A | สารติดไฟที่มีคุณสมบัติสารกัดกร่อน',
+      '8B | สารไม่ติดไฟที่มีคุณสมบัติสารกัดกร่อน',
+      '10 | ของเหลวติดไฟ ที่มีความหนืด',
+      '11 | ของแข็งติดไฟ',
+      '12 | ของเหลวไม่ติดไฟ',
+      '13 | ของแข็งไม่ติดไฟ'
+    ];
 
     const GHS_LIST = [
       { code: 'GHS01', name: 'วัตถุระเบิด', icon: '<circle cx="50" cy="54" r="11" fill="#000"/><path d="M50 22 L54 40 M72 34 L58 46 M76 58 L62 56 M30 34 L42 46 M26 58 L38 56 M50 78 L50 66" stroke="#000" stroke-width="4" stroke-linecap="round"/>' },
@@ -1566,12 +1624,19 @@
           `;
         }
         if (sec.key === 'section_16') {
+          const makeOpts = (map, placeholder) =>
+            `<option value="">${placeholder}</option>` +
+            Object.entries(map).map(([k, v]) => `<option value="${k}">${k} - ${escapeHtml(v)}</option>`).join('');
+          const storageOpts =
+            `<option value="">-- เลือกการจัดเก็บ (Storage Class) --</option>` +
+            STORAGE_CLASS_LIST.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+
           return `
             <div class="sor1-box sor1-box-full">
               <label for="s1_section_16">${sec.label}</label>
               <textarea id="s1_section_16" rows="3" placeholder="กรอกหรือตรวจแก้ข้อมูลอื่นๆ ข้อ 16 (แหล่งข้อมูล / เอกสารอ้างอิง)..."></textarea>
               <div style="margin-top:12px;">
-                <label style="margin-bottom:6px;">16.1 สัญลักษณ์ NFPA 704 (เลือกตัวเลขเพื่อแทรกรูปเพชร 4 สีลงในข้อ 16.1 ของแบบ สอ.1)</label>
+                <label style="margin-bottom:6px;">16.1 สัญลักษณ์ NFPA 704 และการจัดเก็บ (เลือกเพื่อแทรกรูปเพชร 4 สีลงในข้อ 16.1 ของแบบ สอ.1)</label>
                 <div id="s1NfpaMissingAlert" class="alert alert-warning hidden" style="margin-bottom:10px;">
                   <strong>ไม่พบตัวเลข NFPA 704 ในไฟล์ SDS (ห้าม AI เดา):</strong> กรุณาให้ Safety ตรวจสอบและเลือกค่าตัวเลข 0–4 ด้วยตนเอง
                 </div>
@@ -1579,24 +1644,15 @@
                   <div class="nfpa-input-row">
                     <div class="nfpa-pill nfpa-pill-blue">
                       <label for="s1NfpaHealth" style="font-size:12px;font-weight:700;">Health (สีน้ำเงิน 0–4)</label>
-                      <select id="s1NfpaHealth">
-                        <option value="">-- ว่าง --</option>
-                        <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
-                      </select>
+                      <select id="s1NfpaHealth">${makeOpts(NFPA_DESC.health, '-- เลือก Health --')}</select>
                     </div>
                     <div class="nfpa-pill nfpa-pill-red">
                       <label for="s1NfpaFlam" style="font-size:12px;font-weight:700;">Flammability (สีแดง 0–4)</label>
-                      <select id="s1NfpaFlam">
-                        <option value="">-- ว่าง --</option>
-                        <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
-                      </select>
+                      <select id="s1NfpaFlam">${makeOpts(NFPA_DESC.flammability, '-- เลือก Flammability --')}</select>
                     </div>
                     <div class="nfpa-pill nfpa-pill-yellow">
                       <label for="s1NfpaInst" style="font-size:12px;font-weight:700;">Reactivity (สีเหลือง 0–4)</label>
-                      <select id="s1NfpaInst">
-                        <option value="">-- ว่าง --</option>
-                        <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
-                      </select>
+                      <select id="s1NfpaInst">${makeOpts(NFPA_DESC.reactivity, '-- เลือก Reactivity --')}</select>
                     </div>
                     <div class="nfpa-pill nfpa-pill-white">
                       <label for="s1NfpaSpec" style="font-size:12px;font-weight:700;">Specific (สีขาว)</label>
@@ -1604,6 +1660,10 @@
                     </div>
                   </div>
                   <div class="nfpa-diamond-box" id="s1NfpaDiamondPreview"></div>
+                </div>
+                <div class="form-group" style="margin-top:12px;margin-bottom:0;">
+                  <label for="s1StorageClass">การจัดเก็บ (Storage Class)</label>
+                  <select id="s1StorageClass">${storageOpts}</select>
                 </div>
               </div>
             </div>
@@ -1617,11 +1677,30 @@
         `;
       }).join('');
 
-      ['s1NfpaHealth', 's1NfpaFlam', 's1NfpaInst', 's1NfpaSpec'].forEach(id => {
+      ['s1NfpaHealth', 's1NfpaFlam', 's1NfpaInst', 's1NfpaSpec', 's1StorageClass'].forEach(id => {
         const el = $(id);
         if (el) {
-          el.addEventListener('change', updateS1NfpaDiamond);
-          el.addEventListener('input', updateS1NfpaDiamond);
+          const syncToStage2 = () => {
+            updateS1NfpaDiamond();
+            if (id === 's1NfpaHealth') {
+              $('n2Health').value = el.value;
+              $('n2HealthDesc').value = NFPA_DESC.health[el.value] || '';
+            } else if (id === 's1NfpaFlam') {
+              $('n2Flam').value = el.value;
+              $('n2FlamDesc').value = NFPA_DESC.flammability[el.value] || '';
+            } else if (id === 's1NfpaInst') {
+              $('n2React').value = el.value;
+              $('n2ReactDesc').value = NFPA_DESC.reactivity[el.value] || '';
+            } else if (id === 's1NfpaSpec') {
+              $('n2Spec').value = el.value.trim() || '-';
+            } else if (id === 's1StorageClass') {
+              $('n2StorageClass').value = el.value;
+              $('n2StorageCustom').value = '';
+            }
+            updateNfpaPreview();
+          };
+          el.addEventListener('change', syncToStage2);
+          el.addEventListener('input', syncToStage2);
         }
       });
       updateS1NfpaDiamond();
@@ -1942,6 +2021,9 @@
         scSelect.value = '';
         $('n2StorageCustom').value = sc;
       }
+      if ($('s1StorageClass')) {
+        $('s1StorageClass').value = [...$('s1StorageClass').options].some(o => o.value === sc) ? sc : '';
+      }
 
       renderGhsPicker('n2GhsPicker', ghsCodes, updateNfpaPreview);
 
@@ -2223,6 +2305,10 @@
           const nfpaSummary = `Health = ${h || '-'} | Flammability = ${f || '-'} | Reactivity = ${ins || '-'} | Specific = ${sp || '-'}`;
           bodyXml += makeDocxParagraph(`16.1 สัญลักษณ์ NFPA: (${nfpaSummary})`, { bold: true, size: 22 });
           bodyXml += `<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:before="60" w:after="120"/></w:pPr>${nfpaImgRun}</w:p>`;
+          const s1Storage = $('s1StorageClass') ? $('s1StorageClass').value : '';
+          if (s1Storage) {
+            bodyXml += makeDocxParagraph(`การจัดเก็บ (Storage Class): ${s1Storage}`, { size: 22 });
+          }
         }
       });
 
@@ -2603,21 +2689,18 @@
     });
 
     // Auto-fill Thai NFPA descriptions when Safety changes rating in Stage 2
-    $('n2Health').addEventListener('input', () => {
-      const v = $('n2Health').value;
-      if (NFPA_DESC.health[v]) $('n2HealthDesc').value = NFPA_DESC.health[v];
-      updateNfpaPreview();
-    });
-    $('n2Flam').addEventListener('input', () => {
-      const v = $('n2Flam').value;
-      if (NFPA_DESC.flammability[v]) $('n2FlamDesc').value = NFPA_DESC.flammability[v];
-      updateNfpaPreview();
-    });
-    $('n2React').addEventListener('input', () => {
-      const v = $('n2React').value;
-      if (NFPA_DESC.reactivity[v]) $('n2ReactDesc').value = NFPA_DESC.reactivity[v];
-      updateNfpaPreview();
-    });
+    const bindNfpaSelect = (selId, descId, map) => {
+      const handler = () => {
+        const v = $(selId).value;
+        $(descId).value = v !== '' && map[v] ? map[v] : '';
+        updateNfpaPreview();
+      };
+      $(selId).addEventListener('change', handler);
+      $(selId).addEventListener('input', handler);
+    };
+    bindNfpaSelect('n2Health', 'n2HealthDesc', NFPA_DESC.health);
+    bindNfpaSelect('n2Flam', 'n2FlamDesc', NFPA_DESC.flammability);
+    bindNfpaSelect('n2React', 'n2ReactDesc', NFPA_DESC.reactivity);
 
     [
       'n2SdsName','n2ItemName','n2ItemNumber','n2HealthDesc','n2FlamDesc','n2ReactDesc','n2Spec',
