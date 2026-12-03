@@ -710,6 +710,7 @@
 
         <div class="toolbar">
           <input type="text" id="reqSearchInput" placeholder="ค้นหาเลขคำขอ, ชื่อสาร, Item Number...">
+          <select id="reqDeptFilter" class="hidden"><option value="">ทุกแผนก</option></select>
           <select id="reqStatusFilter">
             <option value="">ทุกสถานะ</option>
             <option value="PENDING_SAFETY_STAGE1">รอ Safety ตรวจสอบ</option>
@@ -729,16 +730,17 @@
               <tr>
                 <th>เลขคำขอ</th>
                 <th>ประเภทคำขอ</th>
+                <th>แผนก</th>
                 <th>ชื่อสารเคมี / Maximo</th>
                 <th>กลุ่มสาร (1–4)</th>
                 <th>ปริมาณรวม</th>
-                <th>ผู้ขอ / แผนก</th>
+                <th>ผู้ขอ</th>
                 <th>สถานะ</th>
                 <th>ดำเนินการ</th>
               </tr>
             </thead>
             <tbody id="requestsTableBody">
-              <tr><td colspan="8" class="empty-state">กำลังโหลดรายการคำขอ...</td></tr>
+              <tr><td colspan="9" class="empty-state">กำลังโหลดรายการคำขอ...</td></tr>
             </tbody>
           </table>
         </div>
@@ -1824,13 +1826,13 @@
     // --- Load Requests ---
     async function loadRequests() {
       const tbody = $('requestsTableBody');
-      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">กำลังโหลดรายการคำขอ...</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="empty-state">กำลังโหลดรายการคำขอ...</td></tr>';
       try {
         const data = await apiFetch('/api/requests');
         allRequests = data.requests || [];
         renderRequestsTable();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color:var(--danger);">${escapeHtml(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="empty-state" style="color:var(--danger);">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -1838,9 +1840,18 @@
       const tbody = $('requestsTableBody');
       const q = $('reqSearchInput').value.trim().toLowerCase();
       const statusF = $('reqStatusFilter').value;
+      const deptSel = $('reqDeptFilter');
+      const deptF = deptSel.value;
+      const depts = [...new Set(allRequests.map(r => (r.department || '').trim().toUpperCase()).filter(Boolean))].sort();
+      if (currentUser.role === 'safety' && depts.length) {
+        deptSel.innerHTML = '<option value="">ทุกแผนก</option>' + depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+        deptSel.value = depts.includes(deptF) ? deptF : '';
+        deptSel.classList.remove('hidden');
+      }
 
       const filtered = allRequests.filter(r => {
         if (statusF && r.status !== statusF) return false;
+        if (currentUser.role === 'safety' && deptSel.value && (r.department || '').trim().toUpperCase() !== deptSel.value) return false;
         if (q) {
           const hay = `${r.id} ${r.chemical_name} ${r.item_name || ''} ${r.item_number || ''} ${r.requester_name} ${r.department}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -1849,7 +1860,7 @@
       });
 
       if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">ยังไม่มีรายการคำขอที่ตรงเงื่อนไข</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="empty-state">ยังไม่มีรายการคำขอที่ตรงเงื่อนไข</td></tr>';
         return;
       }
 
@@ -1890,13 +1901,14 @@
           <tr>
             <td><strong>${escapeHtml(r.id)}</strong></td>
             <td>${reqTypeTxt}</td>
+            <td><span class="badge badge-cat">${escapeHtml((r.department || '-').toUpperCase())}</span></td>
             <td>
               <strong>${escapeHtml(r.chemical_name)}</strong>
               ${maximoInfo}
             </td>
             <td><span class="badge ${catCls}">${escapeHtml(catTxt)}</span></td>
             <td>${r.total_quantity} ${escapeHtml(r.unit)}<div class="help-text">(${r.max_order} × ${r.container_size})${warnIcon}</div></td>
-            <td>${escapeHtml(r.requester_name)}<div class="help-text">${escapeHtml(r.department)}</div></td>
+            <td>${escapeHtml(r.requester_name)}</td>
             <td><span class="badge ${st.cls}">${st.text}</span></td>
             <td><div class="action-row">${actions}</div></td>
           </tr>
@@ -2762,6 +2774,7 @@
     $('refreshRequestsBtn').addEventListener('click', loadRequests);
     $('reqSearchInput').addEventListener('input', renderRequestsTable);
     $('reqStatusFilter').addEventListener('change', renderRequestsTable);
+    $('reqDeptFilter').addEventListener('change', renderRequestsTable);
 
     // Live threshold check on New Chemical form
     ['ncCategory', 'ncContainerSize', 'ncMaxOrder'].forEach(id => {
