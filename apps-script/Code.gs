@@ -58,36 +58,61 @@ function doPost(e) {
       return jsonResponse({ ok: true, fileUrl: file.getUrl() });
     }
 
-    // 4. ส่งอีเมลอนุมัติสั่งซื้อ / แจ้งตีกลับแก้ไข / ไม่อนุมัติ อัตโนมัติ
+    // 4. ส่งอีเมลแจ้งผลตามขั้นตอนของสารเคมีใหม่ / สารเดิม
+    //    APPROVE      : อนุมัติ (General -> สั่งซื้อและ register Maximo / สารเดิม)
+    //    APPROVE_BEM  : BEM อนุมัติแล้ว -> สั่งซื้อและ register Maximo
+    //    RETURN       : Safety ขอเอกสารเพิ่มจากแผนก (สารเคมีอันตราย)
+    //    REVISION     : (สารเดิม) ส่งกลับแก้ไข
+    //    REJECT       : ไม่อนุมัติ
+    //    DOCS_SUBMITTED : แผนกส่งเอกสารแล้ว -> แจ้ง Safety (ไม่มี data.to ใช้ SAFETY_CC_EMAIL)
     if (data.action === 'SEND_EMAIL') {
       const statusMap = {
-        APPROVE: { subject: `✅ [อนุมัติการสั่งซื้อสารเคมี] เลขคำขอ ${data.requestId}`, badge: 'อนุมัติให้ดำเนินการจัดซื้อได้ (Approved)' },
+        APPROVE: { subject: `✅ [อนุมัติคำขอสารเคมี] เลขคำขอ ${data.requestId}`, badge: 'อนุมัติ (Approved)' },
+        APPROVE_BEM: { subject: `✅ [BEM อนุมัติสารเคมี] เลขคำขอ ${data.requestId}`, badge: 'BEM อนุมัติแล้ว (Approved)' },
+        RETURN: { subject: `📎 [ขอเอกสารเพิ่มเติม] เลขคำขอ ${data.requestId}`, badge: 'ขอเอกสารเพิ่มเติม (Request Documents)' },
         REVISION: { subject: `⚠️ [แก้ไขข้อมูลคำขอสารเคมี] เลขคำขอ ${data.requestId}`, badge: 'ส่งกลับเพื่อแก้ไขข้อมูล/เอกสาร (Revision Required)' },
-        REJECT: { subject: `❌ [ไม่อนุมัติคำขอสารเคมี] เลขคำขอ ${data.requestId}`, badge: 'ไม่อนุมัติ (Rejected)' }
+        REJECT: { subject: `❌ [ไม่อนุมัติคำขอสารเคมี] เลขคำขอ ${data.requestId}`, badge: 'ไม่อนุมัติ (Rejected)' },
+        DOCS_SUBMITTED: { subject: `📥 [แผนกส่งเอกสารแล้ว] เลขคำขอ ${data.requestId}`, badge: 'แผนกส่งเอกสารเพิ่มเติมแล้ว รอ Safety ทำ สอ.1 และส่ง BEM' }
       };
       const meta = statusMap[data.decision];
+      if (!meta) return jsonResponse({ ok: false, error: 'Unknown decision' });
 
+      let nextStep;
+      if (data.decision === 'APPROVE' || data.decision === 'APPROVE_BEM') {
+        nextStep = '<p>กรุณาดำเนินการ <b>สั่งซื้อและ register item ใน Maximo</b> จากนั้นกลับเข้ามาอัปเดต <b>Item Name / Item Number</b> ในระบบ เพื่อให้ Safety จัดทำป้าย NFPA 704 ต่อไป</p>';
+      } else if (data.decision === 'RETURN') {
+        const docs = (data.requestedDocs || []).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('');
+        nextStep = '<p><b>เอกสารที่ Safety ต้องการจากแผนก:</b></p><ol>' + docs + '</ol>' +
+          '<p>กรุณาเข้าสู่ระบบ กรอกข้อมูลเพิ่มเติม พิมพ์แบบฟอร์ม BEM เซ็นชื่อ แล้วแนบเอกสารกลับมา จากนั้นกด Submit</p>';
+      } else if (data.decision === 'DOCS_SUBMITTED') {
+        nextStep = '<p>กรุณาเข้าสู่ระบบเพื่อตรวจเอกสาร จัดทำ สอ.1 และส่งเอกสารทั้งหมดให้ BEM อนุมัติ</p>';
+      } else {
+        nextStep = '<p>กรุณาเข้าสู่ระบบเพื่อตรวจสอบรายละเอียด</p>';
+      }
+
+      const isToSafety = data.decision === 'DOCS_SUBMITTED';
       const htmlBody = `
         <div style="font-family: Tahoma, sans-serif; line-height: 1.6;">
-          <h3>แจ้งผลการพิจารณาคำขอสารเคมี (${data.requestId})</h3>
-          <p>เรียน คุณ ${data.requesterName},</p>
-          <p><strong>สถานะผลการพิจารณาโดย Safety:</strong> ${meta.badge}</p>
+          <h3>${isToSafety ? 'แจ้งเตือน Safety' : 'แจ้งผลการพิจารณาคำขอสารเคมี'} (${esc(data.requestId)})</h3>
+          <p>เรียน คุณ ${esc(isToSafety ? 'เจ้าหน้าที่ Safety' : data.requesterName)},</p>
+          <p><strong>สถานะ:</strong> ${meta.badge}</p>
           <ul>
-            <li><strong>ปริมาณที่ขอ:</strong> ${data.quantityText}</li>
-            <li><strong>วัตถุประสงค์:</strong> ${data.purpose}</li>
-            ${data.reviewNote ? `<li><strong>หมายเหตุจาก Safety:</strong> ${data.reviewNote}</li>` : ''}
+            <li><strong>ผู้ขอ:</strong> ${esc(data.requesterName)}</li>
+            <li><strong>ปริมาณที่ขอ:</strong> ${esc(data.quantityText)}</li>
+            <li><strong>วัตถุประสงค์:</strong> ${esc(data.purpose)}</li>
+            ${data.reviewNote ? `<li><strong>หมายเหตุจาก Safety:</strong> ${esc(data.reviewNote)}</li>` : ''}
           </ul>
-          ${data.decision === 'APPROVE'
-            ? '<p>ท่านสามารถใช้อีเมลฉบับนี้แนบประกอบการสั่งซื้อ และเมื่อได้รับ <b>Item Name / Item Number</b> จากระบบ Maximo แล้ว กรุณากลับเข้ามาอัปเดตในระบบเพื่อออกป้าย NFPA 704 ต่อไป</p>'
-            : '<p>กรุณาเข้าสู่ระบบเพื่อตรวจสอบรายละเอียดและดำเนินการแก้ไข</p>'}
+          ${nextStep}
         </div>`;
 
-      MailApp.sendEmail({
-        to: data.to,
-        cc: SAFETY_CC_EMAIL,
-        subject: meta.subject,
-        htmlBody: htmlBody
-      });
+      const options = { subject: meta.subject, htmlBody: htmlBody };
+      if (isToSafety) {
+        options.to = SAFETY_CC_EMAIL;
+      } else {
+        options.to = data.to;
+        options.cc = SAFETY_CC_EMAIL;
+      }
+      MailApp.sendEmail(options);
       return jsonResponse({ ok: true });
     }
 
@@ -95,6 +120,11 @@ function doPost(e) {
   } catch (err) {
     return jsonResponse({ ok: false, error: err.toString() });
   }
+}
+
+function esc(v) {
+  return String(v === null || v === undefined ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function jsonResponse(obj) {
