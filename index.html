@@ -2140,13 +2140,32 @@
       const mid = row.top + rowH / 2 + 3;
       const cellText = (i, text, size = 11) => put(p2, text, C[i] + 3, mid, C[i + 1] - C[i] - 6, size);
       const cellLines = (i, text, size = 9) => {
-        // ข้อความไทยไม่มีเว้นวรรค: ตัดทีละตัวอักษรให้พอดีความกว้าง แล้วขึ้นบรรทัดที่ 2
+        // ตัดบรรทัดตามคำภาษาไทย (Intl.Segmenter) ไม่ตัดกลางคำ/กลางพยางค์ แล้วขึ้นบรรทัดที่ 2
         const maxW = C[i + 1] - C[i] - 6;
-        const chars = Array.from(String(text || '').replace(/\s+/g, ' ').trim());
+        const clean = String(text || '').replace(/\s+/g, ' ').trim();
+        let units;
+        if (window.Intl && Intl.Segmenter) {
+          units = Array.from(new Intl.Segmenter('th', { granularity: 'word' }).segment(clean), s => s.segment);
+        } else {
+          // fallback: ตัดทีละตัวอักษร แต่ไม่ตัดก่อนสระ/วรรณยุกต์ และไม่ทิ้งสระนำ (เแโใไ) ไว้ท้ายบรรทัด
+          units = []; 
+          for (const ch of Array.from(clean)) {
+            const last = units[units.length - 1];
+            if (last && (/[\u0E30-\u0E3A\u0E45-\u0E4E]/.test(ch) || /[\u0E40-\u0E44]$/.test(last))) units[units.length - 1] += ch;
+            else units.push(ch);
+          }
+        }
         let l1 = '', k = 0;
-        while (k < chars.length && font.widthOfTextAtSize(l1 + chars[k], size) <= maxW) l1 += chars[k++];
-        const l2 = chars.slice(k).join('').trim();
-        put(p2, l1, C[i] + 3, row.top + 8.8, maxW, size, 6.5);
+        while (k < units.length && font.widthOfTextAtSize(l1 + units[k], size) <= maxW) l1 += units[k++];
+        if (k === 0 && units.length) {
+          // คำแรกยาวกว่าช่อง: ยอมตัดทีละตัวอักษร (ไม่ตัดก่อนสระ/วรรณยุกต์)
+          const chars = Array.from(units[0]);
+          while (k < chars.length && font.widthOfTextAtSize(l1 + chars[k], size) <= maxW) l1 += chars[k++];
+          while (k < chars.length && /[\u0E30-\u0E3A\u0E45-\u0E4E]/.test(chars[k])) l1 += chars[k++];
+          units = [chars.slice(k).join(''), ...units.slice(1)]; k = 0;
+        }
+        const l2 = units.slice(k).join('').trim();
+        put(p2, l1.trim(), C[i] + 3, row.top + 8.8, maxW, size, 6.5);
         put(p2, l2, C[i] + 3, row.top + 17.8, maxW, size, 6.5);
       };
       const tick = i => check(p2, row.top + 2, (C[i] + C[i + 1]) / 2 - 6.25);
