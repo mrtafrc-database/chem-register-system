@@ -703,7 +703,7 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">รายการคำขอลงทะเบียนและสั่งซื้อสารเคมี</h2>
-            <p class="card-subtitle" id="requestsSubtitle">ติดตามสถานะคำขอช่วงที่ 1 (สอ.1 / อนุมัติซื้อ) และช่วงที่ 2 (Maximo / ป้าย NFPA 704)</p>
+            <p class="card-subtitle" id="requestsSubtitle">ติดตามสถานะคำขอสารเคมีใหม่: Safety ตรวจสอบ → (สารเคมีอันตราย: เอกสาร BEM / สอ.1) → สั่งซื้อและ Maximo → ป้าย NFPA 704</p>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" id="refreshRequestsBtn">รีเฟรชข้อมูล</button>
         </div>
@@ -712,9 +712,11 @@
           <input type="text" id="reqSearchInput" placeholder="ค้นหาเลขคำขอ, ชื่อสาร, Item Number...">
           <select id="reqStatusFilter">
             <option value="">ทุกสถานะ</option>
-            <option value="PENDING_SAFETY_STAGE1">รอ Safety ตรวจ (ช่วงที่ 1)</option>
-            <option value="APPROVED_WAITING_MAXIMO">อนุมัติแล้ว — รอเลข Maximo</option>
-            <option value="WAITING_SAFETY_NFPA">รอ Safety ออกป้าย NFPA (ช่วงที่ 2)</option>
+            <option value="PENDING_SAFETY_STAGE1">รอ Safety ตรวจสอบ</option>
+            <option value="REQUEST_DOCUMENTS">รอแผนกส่งเอกสารเพิ่ม (Request Documents)</option>
+            <option value="PENDING_BEM_APPROVAL">รออนุมัติจาก BEM</option>
+            <option value="APPROVED_WAITING_MAXIMO">อนุมัติแล้ว — รอสั่งซื้อ/เลข Maximo</option>
+            <option value="WAITING_SAFETY_NFPA">รอ Safety ทำป้าย NFPA</option>
             <option value="REVISION_REQUIRED">ตีกลับแก้ไข</option>
             <option value="REJECTED">ไม่อนุมัติ</option>
             <option value="COMPLETED">เสร็จสมบูรณ์</option>
@@ -748,8 +750,8 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">ยื่นคำขอขึ้นทะเบียน / สั่งซื้อสารเคมีใหม่ (ช่วงที่ 1)</h2>
-            <p class="card-subtitle">ระบบจะเก็บไฟล์ SDS ลง Google Drive และให้ AI อ่านแปลไทย 16 หัวข้อ สอ.1 อัตโนมัติ (ห้าม AI เดาค่า NFPA)</p>
+            <h2 class="card-title">ยื่นคำขอขึ้นทะเบียนสารเคมีใหม่</h2>
+            <p class="card-subtitle">Safety จะเป็นผู้ตรวจสอบคำขอเป็นคนแรกและยืนยันประเภทสารเคมี หากเป็นสารเคมีอันตรายจะมีการขอเอกสารเพิ่มเติมจากแผนก</p>
           </div>
         </div>
 
@@ -762,7 +764,7 @@
               <input type="text" id="ncName" required placeholder="เช่น Acerev DPF Cleaner หรือ Bosny Grease Spray">
             </div>
             <div class="form-group">
-              <label for="ncCategory">ประเภทสารเคมีเบื้องต้น (1–4) <span class="req-star">*</span></label>
+              <label for="ncCategory">ประเภทสารเคมีเบื้องต้น (1–4) <span class="req-star">*</span> <span class="help-text">(Safety จะยืนยันอีกครั้ง)</span></label>
               <select id="ncCategory" required>
                 <option value="GENERAL">1. General — สารเคมีทั่วไป (ข้าม สอ.1)</option>
                 <option value="HAZARDOUS_CHEMICAL" selected>2. Hazardous chemical — สารเคมีอันตราย (ทำ สอ.1)</option>
@@ -888,8 +890,8 @@
 
         <!-- Mode Switcher for Safety -->
         <div class="action-row" style="margin-bottom:14px;" id="editorModeBar">
-          <button type="button" class="btn btn-primary btn-sm" id="modeStage1Btn">ช่วงที่ 1: ตรวจคำขอ &amp; แบบ สอ.1 (.docx)</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="modeStage2Btn">ช่วงที่ 2: ป้าย NFPA 704 (.pdf)</button>
+          <button type="button" class="btn btn-primary btn-sm" id="modeStage1Btn">ตรวจคำขอ / สอ.1 / อนุมัติ</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="modeStage2Btn">ป้าย NFPA 704 (.pdf)</button>
         </div>
 
         <!-- AI SDS Re-Extract Helper -->
@@ -931,8 +933,17 @@
             </div>
 
             <div id="s1GeneralNotice" class="alert alert-success hidden">
-              สารเคมีประเภท <b>1. General (สารเคมีทั่วไป)</b> — ข้ามขั้นตอนการทำแบบ สอ.1 สามารถกดอนุมัติสั่งซื้อเพื่อรอผู้ขออัปเดตเลข Maximo ได้เลย
+              สารเคมีประเภท <b>1. General (สารเคมีทั่วไป)</b> — ไม่ต้องทำ สอ.1 และไม่ต้องผ่าน BEM กด <b>Approve</b> ได้เลย แผนกจะสั่งซื้อและ register item ใน Maximo จากนั้น Safety รอเลข Item No เพื่อทำป้าย NFPA
             </div>
+            <div id="s1ReviewHint" class="alert alert-info hidden"></div>
+
+            <div id="s1DocsBlock" class="hidden" style="margin-bottom:14px;">
+              <h3 style="margin:8px 0 6px;font-size:15px;">เอกสารที่ต้องการจากแผนก (ติ๊กเลือก แล้วกด Return)</h3>
+              <div id="s1DocsChecklist" style="display:flex;flex-direction:column;gap:6px;"></div>
+              <div class="help-text" style="margin-top:6px;">ใส่ Remark ด้านล่างเพื่อแจ้งรายละเอียดเพิ่มเติม — ระบบจะส่งอีเมลถึงแผนกพร้อมรายการเอกสาร และเปลี่ยนสถานะเป็น Request Documents</div>
+            </div>
+
+            <div id="s1SubmittedBox" class="hidden" style="margin-bottom:14px;"></div>
 
             <div id="s1SorOr1Block">
               <h3 style="margin:16px 0 8px;font-size:15px;">แบบ สอ.1 — ข้อมูลความปลอดภัย 16 หัวข้อ (แก้ไขได้ทุกช่อง)</h3>
@@ -969,13 +980,14 @@
 
           <!-- Decision Area -->
           <div id="s1DecisionArea">
-            <h3 style="margin:0 0 8px;font-size:15px;">ผลการพิจารณาโดย Safety (ส่งอีเมลแจ้งผู้ขออัตโนมัติ)</h3>
+            <h3 style="margin:0 0 8px;font-size:15px;">ผลการพิจารณาโดย Safety (ส่งอีเมลแจ้งแผนกอัตโนมัติ)</h3>
             <div class="form-group">
-              <label for="s1ReviewNote">หมายเหตุ / เหตุผล (บังคับกรอกกรณีตีกลับแก้ไข หรือ ไม่อนุมัติ)</label>
+              <label for="s1ReviewNote">Remark / เหตุผล (บังคับกรอกกรณีไม่อนุมัติ หรือส่งกลับแก้ไข)</label>
               <textarea id="s1ReviewNote" placeholder="ระบุหมายเหตุถึงผู้ขอ เช่น เอกสาร SDS เก่าเกินเกณฑ์ หรือ ข้อควรระวังในการจัดเก็บ"></textarea>
             </div>
             <div class="action-row">
-              <button type="button" class="btn btn-success" id="btnApproveStage1">อนุมัติสั่งซื้อ &amp; ส่งอีเมล (APPROVE)</button>
+              <button type="button" class="btn btn-success" id="btnApproveStage1">Approve</button>
+              <button type="button" class="btn btn-warning" id="btnReturnStage1">Return — ขอเอกสารเพิ่มจากแผนก</button>
               <button type="button" class="btn btn-warning" id="btnRevisionStage1">ส่งกลับแก้ไข (REVISION)</button>
               <button type="button" class="btn btn-danger" id="btnRejectStage1">ไม่อนุมัติ (REJECT)</button>
             </div>
@@ -1288,6 +1300,54 @@
   </main>
 
   <!-- MAXIMO UPDATE MODAL (Stage 2 Trigger by Requester) -->
+  <div id="docsModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:780px;max-height:90vh;overflow:auto;">
+      <h3 style="margin:0 0 10px;" id="docsModalTitle">กรอกข้อมูลและส่งเอกสาร</h3>
+      <div id="docsModalNotice" class="alert alert-warning" style="flex-direction:column;gap:6px;"></div>
+      <div id="dmAlert" class="alert hidden"></div>
+      <form id="docsForm">
+        <input type="hidden" id="dmRequestId">
+        <h4 style="margin:12px 0 6px;">1. ข้อมูลเพิ่มเติมสำหรับแบบฟอร์ม BEM</h4>
+        <div class="form-grid">
+          <div class="form-group"><label for="dm_position">ตำแหน่ง / Position</label><input type="text" id="dm_position"></div>
+          <div class="form-group"><label for="dm_emp_id">หมายเลขประจำตัว / ID</label><input type="text" id="dm_emp_id"></div>
+          <div class="form-group"><label for="dm_tel">โทรศัพท์ / Tel</label><input type="text" id="dm_tel"></div>
+          <div class="form-group"><label for="dm_section">แผนก / Section</label><input type="text" id="dm_section"></div>
+          <div class="form-group"><label for="dm_division">ส่วน / Division</label><input type="text" id="dm_division"></div>
+          <div class="form-group"><label for="dm_department">ฝ่าย / Department</label><input type="text" id="dm_department"></div>
+          <div class="form-group"><label for="dm_company">บริษัท / Company</label><input type="text" id="dm_company"></div>
+          <div class="form-group"><label for="dm_line">สาย / Line</label><input type="text" id="dm_line"></div>
+          <div class="form-group"><label for="dm_storage_area">พื้นที่จัดเก็บ <span class="req-star">*</span></label><input type="text" id="dm_storage_area" placeholder="เช่น ห้องเก็บสารเคมี อาคาร A"></div>
+        </div>
+        <div id="dmL3Group" class="form-grid hidden">
+          <div class="form-group"><label for="dm_license3_name">วัตถุอันตรายชนิดที่ 3 — ชื่อ</label><input type="text" id="dm_license3_name"></div>
+          <div class="form-group"><label for="dm_license3_percent">ปริมาณวัตถุอันตราย (% w/w)</label><input type="text" id="dm_license3_percent"></div>
+          <div class="form-group"><label for="dm_license3_docs">เอกสารที่เกี่ยวข้อง</label><input type="text" id="dm_license3_docs"></div>
+        </div>
+        <div id="dmEmergGroup" class="form-group hidden"><label for="dm_emergency_plan_ref">แผนฉุกเฉินกรณีสารรั่วไหล — อ้างอิงเอกสาร</label><input type="text" id="dm_emergency_plan_ref"></div>
+        <div id="dmPhaGroup" class="form-group hidden"><label for="dm_pha_no">เอกสาร PHA No.</label><input type="text" id="dm_pha_no"></div>
+
+        <div class="action-row" style="margin:8px 0 14px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="dmPrintBtn">พิมพ์แบบฟอร์ม BEM (กรอกข้อมูลให้แล้ว) เพื่อเซ็นชื่อ</button>
+          <a class="btn btn-secondary btn-sm" href="templates/FAZ-BEM-00000-Z9002-A_Chemicals_and_Hazardous_Substances_Management_Form.docx" download>ดาวน์โหลดแบบฟอร์มต้นฉบับ (.docx)</a>
+        </div>
+
+        <h4 style="margin:12px 0 6px;">2. แนบเอกสาร</h4>
+        <div id="dmFiles"></div>
+        <div class="form-group">
+          <label for="dm_file_other">เอกสารอื่นๆ ที่เกี่ยวข้อง (ไม่บังคับ เลือกได้หลายไฟล์)</label>
+          <input type="file" id="dm_file_other" multiple accept=".pdf,image/*,.doc,.docx,.xls,.xlsx">
+        </div>
+        <div class="help-text">ไฟล์ละไม่เกิน 10 MB (PDF / รูปภาพ / Word / Excel)</div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="closeDocsModalBtn">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary" id="dmSubmitBtn">Submit ส่งให้ Safety</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="maximoModal" class="modal-backdrop hidden">
     <div class="modal-box">
       <h3 style="margin:0 0 6px;">อัปเดตเลข Maximo (ช่วงที่ 2)</h3>
@@ -1340,13 +1400,24 @@
     };
 
     const STATUS_MAP = {
-      PENDING_SAFETY_STAGE1: { text: 'รอ Safety ตรวจ (ช่วงที่ 1)', cls: 'badge-pending' },
+      PENDING_SAFETY_STAGE1: { text: 'รอ Safety ตรวจสอบ', cls: 'badge-pending' },
+      REQUEST_DOCUMENTS: { text: 'Request Documents — รอแผนกส่งเอกสาร', cls: 'badge-revision' },
+      PENDING_BEM_APPROVAL: { text: 'รออนุมัติจาก BEM', cls: 'badge-pending' },
       REVISION_REQUIRED: { text: 'ตีกลับแก้ไข', cls: 'badge-revision' },
       REJECTED: { text: 'ไม่อนุมัติ', cls: 'badge-rejected' },
-      APPROVED_WAITING_MAXIMO: { text: 'อนุมัติแล้ว — รอเลข Maximo', cls: 'badge-maximo' },
-      WAITING_SAFETY_NFPA: { text: 'รอ Safety ออกป้าย NFPA', cls: 'badge-nfpa' },
+      APPROVED_WAITING_MAXIMO: { text: 'อนุมัติแล้ว — รอสั่งซื้อ/เลข Maximo', cls: 'badge-maximo' },
+      WAITING_SAFETY_NFPA: { text: 'รอ Safety ทำป้าย NFPA', cls: 'badge-nfpa' },
       COMPLETED: { text: 'เสร็จสมบูรณ์', cls: 'badge-completed' }
     };
+
+    const DOC_LABELS = {
+      bem_form: 'แบบฟอร์มขอขึ้นทะเบียนสารเคมีอันตราย BEM (FAZ-BEM-00000-Z9002-A) ที่เซ็นชื่อแล้ว',
+      license_type3: 'สำเนาเอกสารวัตถุอันตรายชนิดที่ 3 (ใบสำคัญการขึ้นทะเบียน / ใบรับแจ้ง / ใบอนุญาตจาก Supplier)',
+      pha: 'เอกสารประเมินความเสี่ยง PHA (แบบฟอร์ม PHA ของ BEM) พร้อมการทบทวนโดย EMT',
+      emergency_plan: 'แผนฉุกเฉินกรณีสารเคมีหกรั่วไหล หรือไฟไหม้'
+    };
+    const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+    let docsModalRequest = null;
 
     const SOR1_SECTIONS = [
       { key: 'section_1', label: '1. ข้อมูลเกี่ยวกับสารเคมีอันตราย (Identification)' },
@@ -1797,16 +1868,18 @@
         let actions = '';
         if (currentUser.role === 'safety') {
           if (r.status === 'PENDING_SAFETY_STAGE1') {
-            actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', 1)">ตรวจ &amp; ออก สอ.1</button> `;
+            actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', 1)">ตรวจสอบคำขอ</button> `;
+          } else if (r.status === 'PENDING_BEM_APPROVAL') {
+            actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', 1)">ทำ สอ.1 / พิจารณา</button> `;
           } else if (r.status === 'WAITING_SAFETY_NFPA') {
             actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', 2)">สร้างป้าย NFPA</button> `;
           } else {
             actions += `<button type="button" class="btn btn-secondary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', ${r.item_number ? 2 : 1})">เปิดเอกสาร</button> `;
           }
-          if (r.status === 'APPROVED_WAITING_MAXIMO') {
-            actions += `<button type="button" class="btn btn-secondary btn-sm" onclick="openMaximoModal('${escapeHtml(r.id)}')">กรอก Maximo</button>`;
-          }
         } else {
+          if (r.status === 'REQUEST_DOCUMENTS') {
+            actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openDocsModal('${escapeHtml(r.id)}')">กรอกข้อมูล &amp; ส่งเอกสาร</button> `;
+          }
           if (r.status === 'APPROVED_WAITING_MAXIMO') {
             actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openMaximoModal('${escapeHtml(r.id)}')">กรอกเลข Maximo</button> `;
           }
@@ -1896,6 +1969,137 @@
       $('maximoModal').classList.remove('hidden');
     };
 
+    // --- เอกสารที่ Safety ขอ / แผนกส่งแล้ว ---
+    function requestedDocsHtml(r) {
+      const docs = safeJsonParse(r.requested_docs_json, []);
+      if (!docs.length || !['REQUEST_DOCUMENTS', 'PENDING_BEM_APPROVAL'].includes(r.status)) return '';
+      return `<p><strong>เอกสารที่ Safety ขอจากแผนก:</strong></p><ol>${docs.map(k => `<li>${escapeHtml(DOC_LABELS[k] || k)}</li>`).join('')}</ol>`;
+    }
+
+    function submittedDocsHtml(r) {
+      const docs = safeJsonParse(r.submitted_docs_json, []);
+      if (!docs.length) return '';
+      return `<p><strong>เอกสารที่แผนกส่งแล้ว:</strong></p><ul>${docs.map(d =>
+        `<li>${escapeHtml(d.label || d.key)}: <a href="${escapeHtml(d.url)}" target="_blank" rel="noopener">${escapeHtml(d.name)}</a></li>`).join('')}</ul>`;
+    }
+
+    // --- Requester: กรอกข้อมูลเพิ่ม + แนบเอกสารที่ Safety ขอ ---
+    const DM_FIELDS = ['position', 'emp_id', 'tel', 'section', 'division', 'department', 'company', 'line', 'storage_area',
+      'license3_name', 'license3_percent', 'license3_docs', 'emergency_plan_ref', 'pha_no'];
+
+    function readBemForm() {
+      const o = {};
+      DM_FIELDS.forEach(k => { o[k] = ($(`dm_${k}`).value || '').trim(); });
+      return o;
+    }
+
+    window.openDocsModal = async function(reqId) {
+      $('docsModalTitle').textContent = `กรอกข้อมูลและส่งเอกสาร — ${reqId}`;
+      hideAlert($('dmAlert'));
+      $('docsModalNotice').textContent = 'กำลังโหลด...';
+      $('docsModal').classList.remove('hidden');
+      try {
+        const { request: r } = await apiFetch(`/api/requests/${encodeURIComponent(reqId)}`);
+        docsModalRequest = r;
+        const docs = safeJsonParse(r.requested_docs_json, []);
+        $('dmRequestId').value = r.id;
+        $('docsModalNotice').innerHTML = `
+          <div><strong>${escapeHtml(r.chemical_name)}</strong> — Safety ขอเอกสารจากแผนกดังนี้</div>
+          <ol style="margin:0;padding-left:20px;">${docs.map(k => `<li>${escapeHtml(DOC_LABELS[k] || k)}</li>`).join('')}</ol>
+          ${r.review_note ? `<div><strong>Remark จาก Safety:</strong> ${escapeHtml(r.review_note)}</div>` : ''}
+          <div class="help-text">ขั้นตอน: กรอกข้อมูล → พิมพ์แบบฟอร์ม BEM → เซ็นชื่อ → สแกน/ถ่ายภาพ → แนบกลับพร้อมเอกสารอื่น → Submit</div>`;
+
+        const prev = safeJsonParse(r.bem_form_json, {});
+        DM_FIELDS.forEach(k => { $(`dm_${k}`).value = prev[k] || ''; });
+        if (!prev.department) $('dm_department').value = r.department || '';
+
+        $('dmL3Group').classList.toggle('hidden', !docs.includes('license_type3'));
+        $('dmEmergGroup').classList.toggle('hidden', !docs.includes('emergency_plan'));
+        $('dmPhaGroup').classList.toggle('hidden', !docs.includes('pha'));
+
+        $('dmFiles').innerHTML = docs.map(k => `
+          <div class="form-group">
+            <label for="dm_file_${k}">${escapeHtml(DOC_LABELS[k] || k)} <span class="req-star">*</span></label>
+            <input type="file" id="dm_file_${k}" data-doc-key="${k}" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx">
+          </div>`).join('');
+        $('dm_file_other').value = '';
+      } catch (err) {
+        $('docsModalNotice').textContent = err.message;
+      }
+    };
+
+    function bemCheck(on) { return on ? '&#9745;' : '&#9744;'; }
+
+    function printBemForm() {
+      const r = docsModalRequest;
+      if (!r) return;
+      const f = readBemForm();
+      const docs = safeJsonParse(r.requested_docs_json, []);
+      const e = escapeHtml;
+      const cat = r.category;
+      const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>BEM Form ${e(r.id)}</title>
+<style>
+  body{font-family:Tahoma,"Sarabun",sans-serif;font-size:12px;margin:18mm 14mm;color:#000;}
+  h2{text-align:center;margin:0 0 4px;font-size:15px;} .sub{text-align:center;margin-bottom:10px;font-size:11px;}
+  table{border-collapse:collapse;width:100%;margin-bottom:10px;} td,th{border:1px solid #000;padding:5px 7px;vertical-align:top;}
+  th{background:#eee;} .ln{display:inline-block;min-width:110px;border-bottom:1px dotted #000;padding:0 4px;}
+  .sig{margin-top:28px;display:flex;justify-content:space-between;} .sig div{width:44%;text-align:center;}
+  .sig .line{border-bottom:1px solid #000;height:34px;margin-bottom:4px;} .note{font-size:10px;margin-top:8px;}
+  @media print{ .noprint{display:none} }
+</style></head><body>
+<div class="noprint" style="margin-bottom:10px;"><button onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button></div>
+<h2>ใบขอขึ้นทะเบียนสารเคมีอันตราย / วัตถุอันตราย / วัตถุไวไฟ</h2>
+<div class="sub">Chemicals and Hazardous Substances Management Form (FAZ-BEM-00000-Z9002-A) &mdash; เลขคำขอระบบ ${e(r.id)}</div>
+<table>
+  <tr><th colspan="2">ส่วนที่ 1 ข้อมูลเบื้องต้น</th></tr>
+  <tr><td colspan="2">
+    ชื่อ-สกุล <span class="ln">${e(r.requester_name)}</span> ตำแหน่ง <span class="ln">${e(f.position)}</span> หมายเลขประจำตัว <span class="ln">${e(f.emp_id)}</span> โทรศัพท์ <span class="ln">${e(f.tel)}</span><br>
+    แผนก <span class="ln">${e(f.section)}</span> ส่วน <span class="ln">${e(f.division)}</span> ฝ่าย <span class="ln">${e(f.department)}</span> บริษัท <span class="ln">${e(f.company)}</span> สาย <span class="ln">${e(f.line)}</span>
+  </td></tr>
+  <tr><td colspan="2"><b>มีความประสงค์ / Request for</b><br>
+    ${bemCheck(true)} ขอนำสารเคมีอันตราย/วัตถุอันตราย/วัตถุไวไฟ เข้ามาใช้งาน จำนวน <span class="ln" style="min-width:30px">1</span> รายการ รายละเอียดดังระบุในส่วนที่ 3<br>
+    ${bemCheck(false)} ขอเพิ่ม/เปลี่ยนแปลง พื้นที่จัดเก็บสารเคมี &nbsp; ${bemCheck(false)} ขอเพิ่ม/เปลี่ยนแปลง ปริมาณการจัดเก็บสารเคมี
+  </td></tr>
+  <tr><td colspan="2"><b>เอกสารสำหรับการขอนำสารเคมีเข้ามาใช้งาน / Document for application</b><br>
+    ${bemCheck(true)} ข้อมูลความปลอดภัยของสารเคมี (SDS)<br>
+    ${bemCheck(docs.includes('emergency_plan'))} แผนฉุกเฉินกรณีเกิดเหตุรั่วไหลของสารเคมี อ้างอิงเอกสาร <span class="ln">${e(f.emergency_plan_ref)}</span><br>
+    ${bemCheck(cat === 'HAZARDOUS_CHEMICAL')} สำเนาแบบแจ้งรายละเอียดของสารเคมีอันตรายในสถานประกอบการ (สอ.1) (เฉพาะสารเคมีอันตราย)<br>
+    ${bemCheck(docs.includes('license_type3'))} วัตถุอันตราย ชนิดที่ 3 ชื่อ <span class="ln">${e(f.license3_name)}</span> ปริมาณ <span class="ln" style="min-width:50px">${e(f.license3_percent)}</span> % w/w เอกสารที่เกี่ยวข้อง <span class="ln">${e(f.license3_docs)}</span><br>
+    ${bemCheck(docs.includes('pha'))} เอกสาร PHA No. <span class="ln">${e(f.pha_no)}</span> (กรณีต้องการจัดเก็บมากกว่าปริมาณที่กำหนด)
+  </td></tr>
+</table>
+<table>
+  <tr><th colspan="2">ส่วนที่ 2 การอนุมัติ</th></tr>
+  <tr><td colspan="2">${bemCheck(false)} อนุมัติให้นำเข้ามาใช้งาน &nbsp;&nbsp; ${bemCheck(false)} ไม่อนุมัติให้นำเข้ามาใช้งาน เพราะ ..........................................................</td></tr>
+</table>
+<table>
+  <tr><th colspan="10">ส่วนที่ 3 ส่วนผู้นำสารเคมีอันตรายและวัตถุอันตรายเข้ามาใช้งานในระบบ</th></tr>
+  <tr><th rowspan="2">ลำดับ</th><th rowspan="2">รายการสารเคมี</th><th rowspan="2">SAP.NO</th><th colspan="3">ประเภทของสารเคมี</th><th rowspan="2">วัตถุประสงค์การใช้งาน</th><th rowspan="2">ปริมาณจัดเก็บสูงสุด (ต่อพื้นที่จัดเก็บ)</th><th rowspan="2">พื้นที่จัดเก็บ</th><th rowspan="2">หมายเลข SDS</th></tr>
+  <tr><th>สารเคมีอันตราย</th><th>วัตถุอันตราย</th><th>วัตถุไวไฟ</th></tr>
+  <tr>
+    <td style="text-align:center">1</td><td>${e(r.chemical_name)}</td><td>${e(r.item_number || '')}</td>
+    <td style="text-align:center">${bemCheck(cat === 'HAZARDOUS_CHEMICAL')}</td>
+    <td style="text-align:center">${bemCheck(cat === 'HAZARDOUS_SUBSTANCE')}</td>
+    <td style="text-align:center">${bemCheck(cat === 'FLAMMABLE')}</td>
+    <td>${e(r.purpose)}</td><td>${e(r.total_quantity)} ${e(r.unit)}</td><td>${e(f.storage_area)}</td><td>${e(r.bem_sds_no || '')}</td>
+  </tr>
+</table>
+<div class="sig">
+  <div><div class="line"></div>ลงชื่อ ผู้ขอ (${e(r.requester_name)})<br>วันที่ ........../........../..........</div>
+  <div><div class="line"></div>ลงชื่อ ผู้บังคับบัญชา<br>วันที่ ........../........../..........</div>
+</div>
+<div class="note">เอกสารนี้สร้างจากระบบเพื่อความสะดวกในการกรอกข้อมูล หากต้องการใช้ฟอร์มต้นฉบับ ให้ดาวน์โหลดไฟล์ .docx จากหน้าส่งเอกสาร</div>
+</body></html>`;
+      const w = window.open('', '_blank');
+      if (!w) {
+        showAlert($('dmAlert'), 'เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาต Pop-up สำหรับเว็บนี้แล้วลองใหม่', 'warning');
+        return;
+      }
+      w.document.open();
+      w.document.write(html);
+      w.document.close();
+    }
+
     // --- Detail Modal ---
     window.openDetailModal = async function(reqId) {
       $('detailModalTitle').textContent = `รายละเอียดคำขอ ${reqId}`;
@@ -1912,6 +2116,8 @@
           <p><strong>วัตถุประสงค์:</strong> ${escapeHtml(r.purpose)}</p>
           ${r.threshold_warning ? `<div class="alert alert-danger">${escapeHtml(r.threshold_warning)}</div>` : ''}
           ${r.review_note ? `<div class="alert alert-warning"><strong>หมายเหตุจาก Safety:</strong> ${escapeHtml(r.review_note)}</div>` : ''}
+          ${requestedDocsHtml(r)}
+          ${submittedDocsHtml(r)}
           <div class="divider"></div>
           <p><strong>ไฟล์เอกสารบน Google Drive:</strong></p>
           <ul>
@@ -1940,13 +2146,81 @@
       }
     };
 
+    let editorStage = 1;
+
+    function stage1Mode() {
+      if (!activeRequest) return 'readonly';
+      if (activeRequest.request_type !== 'NEW') return activeRequest.status === 'PENDING_SAFETY_STAGE1' ? 'existing' : 'readonly';
+      if (activeRequest.status === 'PENDING_SAFETY_STAGE1') return 'review';
+      if (activeRequest.status === 'PENDING_BEM_APPROVAL') return 'bem';
+      return 'readonly';
+    }
+
+    function renderDocsChecklist(selected) {
+      $('s1DocsChecklist').innerHTML = Object.keys(DOC_LABELS).map(k => `
+        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;cursor:pointer;">
+          <input type="checkbox" class="s1-doc" value="${k}" ${selected.includes(k) ? 'checked' : ''} style="width:auto;margin-top:3px;">
+          <span>${escapeHtml(DOC_LABELS[k])}</span>
+        </label>`).join('');
+    }
+
+    // ปรับหน้าตรวจสอบของ Safety ตามประเภทสาร + สถานะ (review / bem / existing / readonly)
+    function refreshStage1UI() {
+      const mode = stage1Mode();
+      const isNew = !!activeRequest && activeRequest.request_type === 'NEW';
+      const cat = isNew ? $('s1Category').value : (activeRequest ? activeRequest.category : '');
+      const isGeneral = cat === 'GENERAL';
+      const actionable = mode !== 'readonly';
+
+      $('s1Category').disabled = !(mode === 'review' || mode === 'bem');
+      $('s1BemSdsNo').closest('.form-group').classList.toggle('hidden', !(mode === 'bem' || mode === 'readonly'));
+      $('s1GeneralNotice').classList.toggle('hidden', !(isNew && isGeneral && actionable));
+      $('s1SorOr1Block').classList.toggle('hidden', !(isNew && !isGeneral && (mode === 'bem' || mode === 'readonly')));
+      $('s1DocsBlock').classList.toggle('hidden', !(isNew && !isGeneral && (mode === 'review' || mode === 'bem')));
+
+      const hint = $('s1ReviewHint');
+      if (isNew && !isGeneral && mode === 'review') {
+        let t = 'สารเคมีอันตราย: ติ๊กเลือกเอกสารที่ต้องการจากแผนก ใส่ Remark แล้วกด <b>Return</b> (สถานะจะเปลี่ยนเป็น Request Documents)';
+        if (activeRequest.exceeds_threshold) t += '<br><b>ปริมาณจัดเก็บเกินเกณฑ์ BEM</b> — แนะนำให้ขอเอกสาร PHA ให้ EMT ทบทวนร่วมด้วย';
+        hint.innerHTML = t;
+        hint.classList.remove('hidden');
+      } else if (isNew && !isGeneral && mode === 'bem') {
+        hint.innerHTML = 'แผนกส่งเอกสารแล้ว: ตรวจเอกสาร → จัดทำ สอ.1 (ด้านล่าง) → ส่งเอกสารทั้งหมดให้ BEM อนุมัติภายนอกระบบ → เมื่อ BEM อนุมัติแล้วกลับมากรอกข้อมูลเพิ่ม (เช่น BEM SDS No.) และกด <b>Approve</b>';
+        hint.classList.remove('hidden');
+      } else {
+        hint.classList.add('hidden');
+      }
+
+      // ปุ่มตัดสินใจ
+      const show = {
+        approve: false, ret: false, revision: false, reject: actionable
+      };
+      if (mode === 'review') { show.approve = isGeneral; show.ret = !isGeneral; }
+      if (mode === 'bem') { show.approve = true; show.ret = !isGeneral; }
+      if (mode === 'existing') { show.approve = true; show.revision = true; }
+      $('btnApproveStage1').classList.toggle('hidden', !show.approve);
+      $('btnReturnStage1').classList.toggle('hidden', !show.ret);
+      $('btnRevisionStage1').classList.toggle('hidden', !show.revision);
+      $('btnRejectStage1').classList.toggle('hidden', !show.reject);
+      $('s1DecisionArea').classList.toggle('hidden', !actionable);
+      $('btnApproveStage1').textContent = mode === 'bem' ? 'BEM อนุมัติแล้ว — Approve' : (isGeneral ? 'Approve (General Chemical)' : 'Approve');
+      updateAiBoxVisibility();
+    }
+
+    function updateAiBoxVisibility() {
+      const sorVisible = !$('s1SorOr1Block').classList.contains('hidden');
+      $('aiExtractBox').classList.toggle('hidden', editorStage === 1 && !sorVisible);
+    }
+
     function setEditorMode(stage) {
+      editorStage = stage;
       const isS1 = stage === 1;
       $('stage1Panel').classList.toggle('hidden', !isS1);
       $('stage2Panel').classList.toggle('hidden', isS1);
       $('modeStage1Btn').className = `btn btn-sm ${isS1 ? 'btn-primary' : 'btn-secondary'}`;
       $('modeStage2Btn').className = `btn btn-sm ${!isS1 ? 'btn-primary' : 'btn-secondary'}`;
       if (!isS1) updateNfpaPreview();
+      updateAiBoxVisibility();
     }
 
     function populateEditor(r) {
@@ -1974,9 +2248,29 @@
 
       // Stage 1 populate
       const isNew = r.request_type === 'NEW';
-      $('s1ExistingNotice').classList.toggle('hidden', isNew);
+      $('s1ExistingNotice').classList.toggle('hidden', isNew || r.status !== 'PENDING_SAFETY_STAGE1');
       $('s1NewChemBlock').classList.toggle('hidden', !isNew);
       $('s1Category').value = r.category || 'HAZARDOUS_CHEMICAL';
+
+      // เอกสารที่ขอ: ใช้ค่าที่เคยบันทึก ถ้ายังไม่มีให้เสนอค่าเริ่มต้นตามประเภท/ปริมาณ
+      let wantedDocs = safeJsonParse(r.requested_docs_json, []);
+      if (!wantedDocs.length) {
+        wantedDocs = ['bem_form', 'emergency_plan'];
+        if (r.category === 'HAZARDOUS_SUBSTANCE') wantedDocs.push('license_type3');
+        if (r.exceeds_threshold) wantedDocs.push('pha');
+      }
+      renderDocsChecklist(wantedDocs);
+
+      const sub = $('s1SubmittedBox');
+      const subHtml = submittedDocsHtml(r);
+      const bf = safeJsonParse(r.bem_form_json, null);
+      if (subHtml || bf) {
+        sub.innerHTML = `<h3 style="margin:8px 0 6px;font-size:15px;">เอกสารจากแผนก</h3>${subHtml}` +
+          (bf ? `<div class="help-text">ข้อมูลฟอร์ม BEM: ตำแหน่ง ${escapeHtml(bf.position || '-')} | โทร ${escapeHtml(bf.tel || '-')} | พื้นที่จัดเก็บ ${escapeHtml(bf.storage_area || '-')}</div>` : '');
+        sub.classList.remove('hidden');
+      } else {
+        sub.classList.add('hidden');
+      }
       $('s1BemSdsNo').value = r.bem_sds_no || '';
       $('s1ReviewNote').value = r.review_note || '';
 
@@ -2047,9 +2341,7 @@
     }
 
     function toggleGeneralStage1UI() {
-      const isGeneral = $('s1Category').value === 'GENERAL';
-      $('s1GeneralNotice').classList.toggle('hidden', !isGeneral);
-      $('s1SorOr1Block').classList.toggle('hidden', isGeneral);
+      refreshStage1UI();
     }
 
     // --- Live NFPA Preview Updater ---
@@ -2728,48 +3020,55 @@
       }
     });
 
-    // Stage 1 Decision (APPROVE / REVISION / REJECT)
+    // Stage 1 Decision (APPROVE / RETURN / REVISION / REJECT)
     async function submitStage1Decision(decision) {
       if (!activeRequest) return;
       hideAlert($('globalAlert'));
+      const mode = stage1Mode();
+      if (mode === 'readonly') return;
+      const isNew = activeRequest.request_type === 'NEW';
       const note = $('s1ReviewNote').value.trim();
+      const category = isNew ? $('s1Category').value : activeRequest.category;
+
       if ((decision === 'REVISION' || decision === 'REJECT') && !note) {
         showAlert($('globalAlert'), 'กรุณาระบุหมายเหตุ / เหตุผล ก่อนกดส่งกลับแก้ไขหรือไม่อนุมัติ', 'warning');
         return;
       }
+      const requested_docs = [...document.querySelectorAll('.s1-doc:checked')].map(c => c.value);
+      if (decision === 'RETURN' && !requested_docs.length) {
+        showAlert($('globalAlert'), 'กรุณาติ๊กเลือกเอกสารที่ต้องการจากแผนกอย่างน้อย 1 รายการ ก่อนกด Return', 'warning');
+        return;
+      }
 
-      const category = activeRequest.request_type === 'NEW' ? $('s1Category').value : activeRequest.category;
-      const sor_or_1 = {};
-      SOR1_SECTIONS.forEach(sec => {
-        sor_or_1[sec.key] = $(`s1_${sec.key}`).value.trim();
-      });
-
-      const buttons = ['btnApproveStage1', 'btnRevisionStage1', 'btnRejectStage1'].map(id => $(id));
+      const buttons = ['btnApproveStage1', 'btnReturnStage1', 'btnRevisionStage1', 'btnRejectStage1'].map(id => $(id));
       buttons.forEach(b => b.disabled = true);
 
       try {
-        let sor_or_1_docx_base64 = null;
-        if (decision === 'APPROVE' && activeRequest.request_type === 'NEW' && category !== 'GENERAL') {
-          const doc = await buildSorOr1Docx();
-          sor_or_1_docx_base64 = doc.base64;
-        }
-
         const payload = {
           request_id: activeRequest.id,
           decision,
           category,
           bem_sds_no: $('s1BemSdsNo').value.trim() || null,
-          sor_or_1,
-          ghs_codes: getCheckedGhs('s1GhsPicker'),
-          nfpa: {
+          requested_docs: decision === 'RETURN' ? requested_docs : [],
+          review_note: note
+        };
+
+        // ขั้นรอ BEM: บันทึกข้อมูล สอ.1 และแนบไฟล์ .docx เมื่อกด Approve
+        if (isNew && mode === 'bem' && category !== 'GENERAL') {
+          payload.sor_or_1 = {};
+          SOR1_SECTIONS.forEach(sec => { payload.sor_or_1[sec.key] = $(`s1_${sec.key}`).value.trim(); });
+          payload.ghs_codes = getCheckedGhs('s1GhsPicker');
+          payload.nfpa = {
             health: ($('s1NfpaHealth') && $('s1NfpaHealth').value !== '') ? Number($('s1NfpaHealth').value) : (activeRequest.nfpa_health ?? null),
             flammability: ($('s1NfpaFlam') && $('s1NfpaFlam').value !== '') ? Number($('s1NfpaFlam').value) : (activeRequest.nfpa_flammability ?? null),
             instability: ($('s1NfpaInst') && $('s1NfpaInst').value !== '') ? Number($('s1NfpaInst').value) : (activeRequest.nfpa_instability ?? null),
             special: ($('s1NfpaSpec') && $('s1NfpaSpec').value.trim()) ? $('s1NfpaSpec').value.trim() : (activeRequest.nfpa_special ?? null)
-          },
-          review_note: note,
-          sor_or_1_docx_base64
-        };
+          };
+          if (decision === 'APPROVE') {
+            const doc = await buildSorOr1Docx();
+            payload.sor_or_1_docx_base64 = doc.base64;
+          }
+        }
 
         const res = await apiFetch('/api/safety/requests/stage1', {
           method: 'PUT',
@@ -2777,13 +3076,71 @@
         });
 
         switchTab('requests');
-        showAlert($('globalAlert'), `บันทึกผลการพิจารณา (${decision}) และส่งอีเมลแจ้งผู้ขอเรียบร้อยแล้ว (สถานะใหม่: ${res.status})`, 'success');
+        const st = STATUS_MAP[res.status] ? STATUS_MAP[res.status].text : res.status;
+        let msg = `บันทึกผลการพิจารณา (${decision}) เรียบร้อยแล้ว — สถานะใหม่: ${st}`;
+        if (res.email_warning) msg += ` (${res.email_warning})`;
+        showAlert($('globalAlert'), msg, res.email_warning ? 'warning' : 'success');
       } catch (err) {
         showAlert($('globalAlert'), err.message, 'danger');
       } finally {
         buttons.forEach(b => b.disabled = false);
       }
     }
+
+    $('btnReturnStage1').addEventListener('click', () => submitStage1Decision('RETURN'));
+
+    // Requester: docs modal
+    $('closeDocsModalBtn').addEventListener('click', () => $('docsModal').classList.add('hidden'));
+    $('dmPrintBtn').addEventListener('click', printBemForm);
+    $('docsForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = $('dmSubmitBtn');
+      const inputs = [...document.querySelectorAll('#dmFiles input[type=file]')];
+      const other = [...($('dm_file_other').files || [])];
+      const picked = [];
+      for (const inp of inputs) {
+        const f = inp.files[0];
+        if (!f) {
+          showAlert($('dmAlert'), `กรุณาแนบ: ${DOC_LABELS[inp.dataset.docKey]}`, 'warning');
+          $('docsModal').scrollTop = 0;
+          return;
+        }
+        picked.push({ key: inp.dataset.docKey, file: f });
+      }
+      other.forEach(f => picked.push({ key: 'other', file: f }));
+      const tooBig = picked.find(x => x.file.size > MAX_UPLOAD_BYTES);
+      if (tooBig) {
+        showAlert($('dmAlert'), `ไฟล์ ${tooBig.file.name} มีขนาดเกิน 10 MB`, 'danger');
+        return;
+      }
+      const form = readBemForm();
+      if (!form.storage_area || (inputs.some(i => i.dataset.docKey === 'bem_form') && !form.position)) {
+        showAlert($('dmAlert'), 'กรุณากรอกข้อมูลฟอร์ม BEM ให้ครบ (ตำแหน่ง และ พื้นที่จัดเก็บ)', 'warning');
+        return;
+      }
+      hideAlert($('dmAlert'));
+      btn.disabled = true;
+      btn.textContent = 'กำลังอัปโหลดเอกสาร...';
+      try {
+        const files = [];
+        for (const x of picked) {
+          files.push({ key: x.key, name: x.file.name, mime: x.file.type || 'application/octet-stream', base64: await fileToBase64(x.file) });
+        }
+        const res = await apiFetch('/api/requests/documents', {
+          method: 'PUT',
+          body: JSON.stringify({ request_id: $('dmRequestId').value, bem_form: form, files })
+        });
+        $('docsModal').classList.add('hidden');
+        await loadRequests();
+        showAlert($('globalAlert'), 'ส่งเอกสารให้ Safety เรียบร้อยแล้ว — สถานะ: รออนุมัติจาก BEM' + (res.email_warning ? ` (${res.email_warning})` : ''), res.email_warning ? 'warning' : 'success');
+      } catch (err) {
+        showAlert($('dmAlert'), err.message, 'danger');
+        $('docsModal').scrollTop = 0;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Submit ส่งให้ Safety';
+      }
+    });
 
     $('btnApproveStage1').addEventListener('click', () => submitStage1Decision('APPROVE'));
     $('btnRevisionStage1').addEventListener('click', () => submitStage1Decision('REVISION'));
