@@ -8,6 +8,8 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -1332,7 +1334,7 @@
         <div id="dmPhaGroup" class="form-group hidden"><label for="dm_pha_no">เอกสาร PHA No.</label><input type="text" id="dm_pha_no"></div>
 
         <div class="action-row" style="margin:8px 0 14px;">
-          <button type="button" class="btn btn-primary btn-sm" id="dmPrintBtn">Generate &amp; ดาวน์โหลดแบบฟอร์ม BEM (.docx)</button>
+          <button type="button" class="btn btn-primary btn-sm" id="dmPrintBtn">Generate &amp; ดาวน์โหลดแบบฟอร์ม BEM (.pdf)</button>
         </div>
 
         <h4 style="margin:12px 0 6px;">2. แนบเอกสาร</h4>
@@ -2023,7 +2025,7 @@
           <div><strong>${escapeHtml(r.chemical_name)}</strong> — Safety ขอเอกสารจากแผนกดังนี้</div>
           <ol style="margin:0;padding-left:20px;">${docs.map(k => `<li>${escapeHtml(DOC_LABELS[k] || k)}</li>`).join('')}</ol>
           ${r.review_note ? `<div><strong>Remark จาก Safety:</strong> ${escapeHtml(r.review_note)}</div>` : ''}
-          <div class="help-text">ขั้นตอน: กรอกข้อมูล → กด Generate แบบฟอร์ม BEM (.docx) → พิมพ์และเซ็นชื่อ → สแกน/ถ่ายภาพ → แนบกลับพร้อมเอกสารอื่น → Submit</div>`;
+          <div class="help-text">ขั้นตอน: กรอกข้อมูล → กด Generate แบบฟอร์ม BEM (.pdf) → พิมพ์และเซ็นชื่อ → สแกน/ถ่ายภาพ → แนบกลับพร้อมเอกสารอื่น → Submit</div>`;
 
         const prev = safeJsonParse(r.bem_form_json, {});
         DM_FIELDS.forEach(k => { $(`dm_${k}`).value = prev[k] || ''; });
@@ -2044,188 +2046,123 @@
       }
     };
 
-    // --- สร้างแบบฟอร์ม BEM (.docx) จากไฟล์ต้นฉบับ โดยกรอกข้อมูลลงช่องให้อัตโนมัติ ---
-    const BEM_TEMPLATE_URL = 'templates/FAZ-BEM-00000-Z9002-A_Chemicals_and_Hazardous_Substances_Management_Form.docx';
-    const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    // --- สร้างแบบฟอร์ม BEM (.pdf): พิมพ์ข้อมูลทับบน PDF ต้นฉบับของลูกค้า (ตำแหน่งตายตัว เลย์เอาต์ไม่เพี้ยน) ---
+    const BEM_TEMPLATE_URL = 'templates/FAZ-BEM-00000-Z9002-A_Chemicals_and_Hazardous_Substances_Management_Form.pdf';
+    const BEM_FONT_URL = 'templates/fonts/Sarabun-Regular.ttf';
 
-    function wRuns(p) {
-      return [...p.getElementsByTagNameNS(W_NS, 'r')].filter(r => r.getElementsByTagNameNS(W_NS, 't').length);
-    }
-    function wText(p) {
-      return wRuns(p).map(r => [...r.getElementsByTagNameNS(W_NS, 't')].map(t => t.textContent).join('')).join('');
-    }
-    function setRunText(run, text) {
-      const ts = run.getElementsByTagNameNS(W_NS, 't');
-      ts[0].textContent = text;
-      ts[0].setAttribute('xml:space', 'preserve');
-      for (let i = ts.length - 1; i >= 1; i--) ts[i].parentNode.removeChild(ts[i]);
-    }
+    // พิกัดเป็นหน่วย pt วัดจากมุมบนซ้ายของหน้า (top) — x = จุดเริ่ม, x2 = ขอบขวาของเส้นประ, bottom = ก้นบรรทัด
+    // หน้า 1 (A4 แนวตั้ง 595.32 x 841.92)
+    const BEM_P1_FIELDS = {
+      name:      { x: 183, x2: 337, bottom: 138.2 },
+      position:  { x: 409, x2: 537, bottom: 138.2 },
+      emp_id:    { x: 145, x2: 207, bottom: 160.5 },
+      tel:       { x: 294, x2: 361, bottom: 160.5 },
+      section:   { x: 421, x2: 537, bottom: 160.5 },
+      division:  { x: 107, x2: 170, bottom: 182.9 },
+      department:{ x: 241, x2: 301, bottom: 182.9 },
+      company:   { x: 370, x2: 446, bottom: 182.9 },
+      line:      { x: 486, x2: 536, bottom: 182.9 },
+      count:     { x: 348, x2: 388, bottom: 232.2 },
+      emergency_plan_ref: { x: 296, x2: 536, bottom: 430.2 },
+      license3_name:      { x: 192, x2: 331, bottom: 474.3 },
+      license3_percent:   { x: 413, x2: 508, bottom: 474.3 },
+      license3_docs:      { x: 183, x2: 534, bottom: 496.2 },
+      pha_no:    { x: 156, x2: 358, bottom: 518.3 }
+    };
+    // ช่องติ๊ก (top ของบรรทัดที่มีกล่อง) กล่องอยู่ x 71.7–84.2
+    const BEM_P1_CHECKS = {
+      request_new: 217.5, sds: 393.5, emergency_plan: 415.5, sor_or_1: 437.6, license_type3: 459.5, pha: 503.6
+    };
+    // หน้า 2 (A4 แนวนอน 841.92 x 595.32): ตารางรายการสารเคมี
+    const BEM_P2_COLS = [44.8, 90, 265.5, 315, 346.5, 378, 409.5, 562.5, 675, 747, 810];
+    const BEM_P2_FIRST_ROW = { top: 186.5, bottom: 207.0 };
 
-    // แทนที่เส้นประ (. หรือ …) ที่ตามหลัง label ด้วยค่าที่กรอก
-    function fillAfterLabel(p, label, value) {
-      value = String(value || '').trim();
-      if (!value) return false;
-      const runs = wRuns(p);
-      const texts = runs.map(r => [...r.getElementsByTagNameNS(W_NS, 't')].map(t => t.textContent).join(''));
-      const full = texts.join('');
-      const idx = full.indexOf(label);
-      if (idx < 0) return false;
-      const start = idx + label.length;
-      let end = start;
-      while (end < full.length && /[.…\s]/.test(full[end])) end++;
-      while (end > start && /\s/.test(full[end - 1])) end--;
-      const bounds = [];
-      let pos = 0;
-      texts.forEach(t => { bounds.push([pos, pos + t.length]); pos += t.length; });
-      let insertIdx = bounds.findIndex(([s, e]) => s <= start && start < e);
-      if (insertIdx < 0) insertIdx = runs.length - 1;
-      runs.forEach((run, i) => {
-        const [s, e] = bounds[i];
-        let out = '';
-        if (s < start) out += full.slice(s, Math.min(e, start));
-        if (i === insertIdx) out += ' ' + value + ' ';
-        if (e > end) out += full.slice(Math.max(s, end), e);
-        if (out !== texts[i]) setRunText(run, out);
-      });
-      return true;
-    }
-
-    function addNumberingVariants(numXml) {
-      // สร้าง bullet แบบ "ติ๊กแล้ว" (Wingdings 0xFE) ซ้ำจาก numId 4 และ 5 ของแบบฟอร์ม
-      const doc = new DOMParser().parseFromString(numXml, 'application/xml');
-      const root = doc.documentElement;
-      const nums = [...root.getElementsByTagNameNS(W_NS, 'num')];
-      const absList = [...root.getElementsByTagNameNS(W_NS, 'abstractNum')];
-      const result = {};
-      [['4', '904'], ['5', '905']].forEach(([srcId, newId], k) => {
-        const num = nums.find(n => n.getAttributeNS(W_NS, 'numId') === srcId);
-        if (!num) return;
-        const absId = num.getElementsByTagNameNS(W_NS, 'abstractNumId')[0].getAttributeNS(W_NS, 'val');
-        const abs = absList.find(a => a.getAttributeNS(W_NS, 'abstractNumId') === absId);
-        const newAbsId = String(900 + k);
-        const absClone = abs.cloneNode(true);
-        absClone.setAttributeNS(W_NS, 'w:abstractNumId', newAbsId);
-        const nsid = absClone.getElementsByTagNameNS(W_NS, 'nsid')[0];
-        if (nsid) nsid.setAttributeNS(W_NS, 'w:val', '5A5A00' + (10 + k));
-        const lvl0 = absClone.getElementsByTagNameNS(W_NS, 'lvl')[0];
-        lvl0.getElementsByTagNameNS(W_NS, 'lvlText')[0].setAttributeNS(W_NS, 'w:val', '');
-        root.insertBefore(absClone, nums[0]);
-        const numEl = doc.createElementNS(W_NS, 'w:num');
-        numEl.setAttributeNS(W_NS, 'w:numId', newId);
-        const ref = doc.createElementNS(W_NS, 'w:abstractNumId');
-        ref.setAttributeNS(W_NS, 'w:val', newAbsId);
-        numEl.appendChild(ref);
-        root.appendChild(numEl);
-        result[srcId] = newId;
-      });
-      return { xml: new XMLSerializer().serializeToString(doc), map: result };
-    }
-
-    function setParaNumId(p, newId) {
-      const n = p.getElementsByTagNameNS(W_NS, 'numId')[0];
-      if (n) n.setAttributeNS(W_NS, 'w:val', newId);
-    }
-
-    function setCellText(cell, text, opts = {}) {
-      const doc = cell.ownerDocument;
-      const p = cell.getElementsByTagNameNS(W_NS, 'p')[0];
-      const run = doc.createElementNS(W_NS, 'w:r');
-      const rPr = doc.createElementNS(W_NS, 'w:rPr');
-      const fonts = doc.createElementNS(W_NS, 'w:rFonts');
-      const fontName = opts.symbol ? 'Wingdings' : 'Cordia New';
-      ['ascii', 'hAnsi', 'cs'].forEach(a => fonts.setAttributeNS(W_NS, 'w:' + a, fontName));
-      const sz = doc.createElementNS(W_NS, 'w:sz');
-      sz.setAttributeNS(W_NS, 'w:val', opts.size || '24');
-      rPr.appendChild(fonts); rPr.appendChild(sz);
-      run.appendChild(rPr);
-      if (opts.symbol) {
-        const sym = doc.createElementNS(W_NS, 'w:sym');
-        sym.setAttributeNS(W_NS, 'w:font', 'Wingdings');
-        sym.setAttributeNS(W_NS, 'w:char', 'F0FC');
-        run.appendChild(sym);
-      } else {
-        const t = doc.createElementNS(W_NS, 'w:t');
-        t.setAttribute('xml:space', 'preserve');
-        t.textContent = text;
-        run.appendChild(t);
-      }
-      p.appendChild(run);
-    }
-
-    async function buildBemFormDocx(r, f, requestedDocs) {
-      if (typeof window.JSZip === 'undefined') throw new Error('ไม่สามารถโหลดไลบรารี JSZip ได้ กรุณาตรวจสอบอินเทอร์เน็ต');
-      const res = await fetch(BEM_TEMPLATE_URL);
-      if (!res.ok) throw new Error('ไม่พบไฟล์แบบฟอร์มต้นฉบับ (templates/...docx) กรุณาอัปโหลดโฟลเดอร์ templates ขึ้นเว็บ');
-      const zip = await window.JSZip.loadAsync(await res.arrayBuffer());
-      const doc = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'application/xml');
-      const numPart = addNumberingVariants(await zip.file('word/numbering.xml').async('string'));
-
-      const paras = [...doc.getElementsByTagNameNS(W_NS, 'p')];
-      const find = marker => paras.find(p => wText(p).includes(marker));
+    async function buildBemFormPdf(r, f, requestedDocs) {
+      if (!window.PDFLib || !window.fontkit) throw new Error('ไม่สามารถโหลดไลบรารี PDF ได้ กรุณาตรวจสอบอินเทอร์เน็ต');
+      const [tplRes, fontRes] = await Promise.all([fetch(BEM_TEMPLATE_URL), fetch(BEM_FONT_URL)]);
+      if (!tplRes.ok || !fontRes.ok) throw new Error('ไม่พบไฟล์แบบฟอร์มต้นฉบับหรือฟอนต์ในโฟลเดอร์ templates กรุณาอัปโหลดโฟลเดอร์ templates ขึ้นเว็บ');
+      const { PDFDocument, rgb } = window.PDFLib;
+      const pdf = await PDFDocument.load(await tplRes.arrayBuffer());
+      pdf.registerFontkit(window.fontkit);
+      const font = await pdf.embedFont(await fontRes.arrayBuffer(), { subset: true });
+      const [p1, p2] = pdf.getPages();
+      const ink = rgb(0.05, 0.1, 0.55);
       const cat = r.category;
 
-      // ส่วนที่ 1: ข้อมูลเบื้องต้น
-      const p1 = find('First Name-Last Name');
-      fillAfterLabel(p1, 'First Name-Last Name', r.requester_name);
-      fillAfterLabel(p1, 'Position', f.position);
-      const p2 = find('หมายเลขประจำตัว');
-      fillAfterLabel(p2, 'ID', f.emp_id);
-      fillAfterLabel(p2, 'Tel', f.tel);
-      fillAfterLabel(p2, 'Section', f.section);
-      const p3 = find('Division');
-      fillAfterLabel(p3, 'Division', f.division);
-      fillAfterLabel(p3, 'Department', f.department);
-      fillAfterLabel(p3, 'Company', f.company);
-      fillAfterLabel(p3, 'Line', f.line);
+      // เขียนข้อความหนึ่งบรรทัด ย่อขนาดอัตโนมัติให้พอดีความกว้าง
+      const put = (page, text, x, top, maxW, size = 12, minSize = 7) => {
+        text = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+        if (!text) return;
+        let sz = size;
+        while (sz > minSize && font.widthOfTextAtSize(text, sz) > maxW) sz -= 0.5;
+        // ตัดท้ายด้วย … ถ้ายังยาวเกินที่ขนาดเล็กสุด
+        while (text.length > 1 && font.widthOfTextAtSize(text, sz) > maxW) text = text.slice(0, -2) + '…';
+        page.drawText(text, { x, y: page.getHeight() - top, size: sz, font, color: ink });
+      };
+      const field = (key, value) => {
+        const c = BEM_P1_FIELDS[key];
+        put(p1, value, c.x, c.bottom - 4.8, c.x2 - c.x, 12);
+      };
+      const check = (page, boxTop, x0 = 71.7) => {
+        // เครื่องหมายถูกวาดด้วยเส้น ภายในกล่องที่ x0..x0+12.5
+        const H = page.getHeight();
+        const y = t => H - t;
+        const a = { x: x0 + 3.6, y: y(boxTop + 7.6) }, b = { x: x0 + 6.2, y: y(boxTop + 10.4) }, c = { x: x0 + 11, y: y(boxTop + 3.6) };
+        page.drawLine({ start: a, end: b, thickness: 1.6, color: ink });
+        page.drawLine({ start: b, end: c, thickness: 1.6, color: ink });
+      };
 
-      // มีความประสงค์: ขอนำสารเข้ามาใช้งาน 1 รายการ (ติ๊ก)
-      const pReq = find('เข้ามาใช้งาน จำนวน');
-      fillAfterLabel(pReq, 'จำนวน', '1');
-      setParaNumId(pReq, numPart.map['5']);
-
-      // เอกสารประกอบ
-      const pSds = find('(Safety Data Sheet: SDS)');
-      setParaNumId(pSds, numPart.map['4']);
-      const pEmerg = find('แผนฉุกเฉินกรณีเกิดเหตุรั่วไหล');
-      if (requestedDocs.includes('emergency_plan')) { setParaNumId(pEmerg, numPart.map['4']); fillAfterLabel(pEmerg, 'อ้างอิงเอกสาร', f.emergency_plan_ref); }
-      const pSor = find('สำเนาแบบแจ้งรายละเอียดของสารเคมีอันตราย');
-      if (cat === 'HAZARDOUS_CHEMICAL') setParaNumId(pSor, numPart.map['4']);
-      const pL3 = find('ชนิดที่ 3');
+      // ส่วนที่ 1
+      field('name', r.requester_name);
+      field('position', f.position);
+      field('emp_id', f.emp_id);
+      field('tel', f.tel);
+      field('section', f.section);
+      field('division', f.division);
+      field('department', f.department);
+      field('company', f.company);
+      field('line', f.line);
+      field('count', '1');
+      check(p1, BEM_P1_CHECKS.request_new);
+      check(p1, BEM_P1_CHECKS.sds);
+      if (requestedDocs.includes('emergency_plan')) { check(p1, BEM_P1_CHECKS.emergency_plan); field('emergency_plan_ref', f.emergency_plan_ref); }
+      if (cat === 'HAZARDOUS_CHEMICAL') check(p1, BEM_P1_CHECKS.sor_or_1);
       if (requestedDocs.includes('license_type3')) {
-        setParaNumId(pL3, numPart.map['4']);
-        fillAfterLabel(pL3, 'ชื่อ', f.license3_name);
-        fillAfterLabel(pL3, 'ปริมาณวัตถุอันตราย', f.license3_percent);
-        fillAfterLabel(pL3, 'ได้แก่', f.license3_docs);
+        check(p1, BEM_P1_CHECKS.license_type3);
+        field('license3_name', f.license3_name);
+        field('license3_percent', f.license3_percent);
+        field('license3_docs', f.license3_docs);
       }
-      const pPha = find('เอกสาร PHA No.');
-      if (requestedDocs.includes('pha')) { setParaNumId(pPha, numPart.map['4']); fillAfterLabel(pPha, 'No.', f.pha_no); }
+      if (requestedDocs.includes('pha')) { check(p1, BEM_P1_CHECKS.pha, 70.8); field('pha_no', f.pha_no); }
 
-      // ส่วนที่ 3: ตารางรายการสารเคมี (แถวแรกที่ว่าง)
-      const tables = [...doc.getElementsByTagNameNS(W_NS, 'tbl')];
-      const tbl = tables[tables.length - 1];
-      const rows = [...tbl.getElementsByTagNameNS(W_NS, 'tr')];
-      const dataRow = rows.find((row, i) => i >= 3 && wText(row) === '');
-      if (dataRow) {
-        const cells = [...dataRow.childNodes].filter(n => n.localName === 'tc');
-        setCellText(cells[0], '1');
-        setCellText(cells[1], r.chemical_name);
-        setCellText(cells[2], r.item_number || '');
-        if (cat === 'HAZARDOUS_CHEMICAL') setCellText(cells[3], '', { symbol: true });
-        if (cat === 'HAZARDOUS_SUBSTANCE') setCellText(cells[4], '', { symbol: true });
-        if (cat === 'FLAMMABLE') setCellText(cells[5], '', { symbol: true });
-        setCellText(cells[6], r.purpose || '', { size: '20' });
-        setCellText(cells[7], `${r.total_quantity} ${r.unit}`, { size: '20' });
-        setCellText(cells[8], f.storage_area || '', { size: '20' });
-        setCellText(cells[9], r.bem_sds_no || '', { size: '20' });
-      }
+      // ส่วนที่ 3 (หน้า 2): แถวแรกของตาราง
+      const C = BEM_P2_COLS, row = BEM_P2_FIRST_ROW, rowH = row.bottom - row.top;
+      const mid = row.top + rowH / 2 + 3;
+      const cellText = (i, text, size = 11) => put(p2, text, C[i] + 3, mid, C[i + 1] - C[i] - 6, size);
+      const cellLines = (i, text, size = 9) => {
+        // ข้อความไทยไม่มีเว้นวรรค: ตัดทีละตัวอักษรให้พอดีความกว้าง แล้วขึ้นบรรทัดที่ 2
+        const maxW = C[i + 1] - C[i] - 6;
+        const chars = Array.from(String(text || '').replace(/\s+/g, ' ').trim());
+        let l1 = '', k = 0;
+        while (k < chars.length && font.widthOfTextAtSize(l1 + chars[k], size) <= maxW) l1 += chars[k++];
+        const l2 = chars.slice(k).join('').trim();
+        put(p2, l1, C[i] + 3, row.top + 8.8, maxW, size, 6.5);
+        put(p2, l2, C[i] + 3, row.top + 17.8, maxW, size, 6.5);
+      };
+      const tick = i => check(p2, row.top + 2, (C[i] + C[i + 1]) / 2 - 6.25);
+      cellText(0, '1');
+      cellText(1, r.chemical_name);
+      cellText(2, r.item_number || '', 10);
+      if (cat === 'HAZARDOUS_CHEMICAL') tick(3);
+      if (cat === 'HAZARDOUS_SUBSTANCE') tick(4);
+      if (cat === 'FLAMMABLE') tick(5);
+      cellLines(6, r.purpose);
+      cellText(7, `${r.total_quantity} ${r.unit}`, 10);
+      cellLines(8, f.storage_area);
+      cellText(9, r.bem_sds_no || '', 10);
 
-      zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
-      zip.file('word/numbering.xml', numPart.xml);
-      const blob = await zip.generateAsync({
-        type: 'blob',
-        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-      });
-      return { blob, fileName: `BEM_Form_${r.id}.docx` };
+      const bytes = await pdf.save();
+      return { blob: new Blob([bytes], { type: 'application/pdf' }), fileName: `BEM_Form_${r.id}.pdf` };
     }
 
     async function generateBemForm() {
@@ -2236,7 +2173,7 @@
       const old = btn.textContent;
       btn.textContent = 'กำลังสร้างแบบฟอร์ม...';
       try {
-        const { blob, fileName } = await buildBemFormDocx(r, readBemForm(), safeJsonParse(r.requested_docs_json, []));
+        const { blob, fileName } = await buildBemFormPdf(r, readBemForm(), safeJsonParse(r.requested_docs_json, []));
         triggerDownload(blob, fileName);
         showAlert($('dmAlert'), 'สร้างแบบฟอร์ม BEM แล้ว — กรุณาพิมพ์ เซ็นชื่อ (ผู้ร้องขอ และผู้จัดการแผนก) สแกน แล้วแนบกลับด้านล่าง', 'success');
       } catch (err) {
