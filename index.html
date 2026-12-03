@@ -1315,6 +1315,7 @@
         <input type="hidden" id="dmRequestId">
         <h4 style="margin:12px 0 6px;">1. ข้อมูลเพิ่มเติมสำหรับแบบฟอร์ม BEM</h4>
         <div class="form-grid">
+          <div class="form-group"><label for="dm_name">ชื่อ-สกุล / First Name-Last Name</label><input type="text" id="dm_name"></div>
           <div class="form-group"><label for="dm_position">ตำแหน่ง / Position</label><input type="text" id="dm_position"></div>
           <div class="form-group"><label for="dm_emp_id">หมายเลขประจำตัว / ID</label><input type="text" id="dm_emp_id"></div>
           <div class="form-group"><label for="dm_tel">โทรศัพท์ / Tel</label><input type="text" id="dm_tel"></div>
@@ -2002,7 +2003,7 @@
     }
 
     // --- Requester: กรอกข้อมูลเพิ่ม + แนบเอกสารที่ Safety ขอ ---
-    const DM_FIELDS = ['position', 'emp_id', 'tel', 'section', 'division', 'department', 'company', 'line', 'storage_area',
+    const DM_FIELDS = ['name', 'position', 'emp_id', 'tel', 'section', 'division', 'department', 'company', 'line', 'storage_area',
       'license3_name', 'license3_percent', 'license3_docs', 'emergency_plan_ref', 'pha_no'];
 
     function readBemForm() {
@@ -2030,6 +2031,7 @@
         const prev = safeJsonParse(r.bem_form_json, {});
         DM_FIELDS.forEach(k => { $(`dm_${k}`).value = prev[k] || ''; });
         if (!prev.section) $('dm_section').value = r.department || '';
+        if (!prev.name) $('dm_name').value = r.requester_name || '';
 
         $('dmL3Group').classList.toggle('hidden', !docs.includes('license_type3'));
         $('dmEmergGroup').classList.toggle('hidden', !docs.includes('emergency_plan'));
@@ -2048,7 +2050,9 @@
 
     // --- สร้างแบบฟอร์ม BEM (.pdf): พิมพ์ข้อมูลทับบน PDF ต้นฉบับของลูกค้า (ตำแหน่งตายตัว เลย์เอาต์ไม่เพี้ยน) ---
     const BEM_TEMPLATE_URL = 'templates/FAZ-BEM-00000-Z9002-A_Chemicals_and_Hazardous_Substances_Management_Form.pdf';
-    const BEM_FONT_URL = 'templates/fonts/Sarabun-Regular.ttf';
+    // ฟอนต์ที่พิมพ์ทับ: Tahoma (ต้องวางไฟล์ templates/fonts/tahoma.ttf) ถ้าไม่พบจะใช้ Sarabun แทนอัตโนมัติ
+    const BEM_FONT_URLS = ['templates/fonts/tahoma.ttf', 'templates/fonts/Sarabun-Regular.ttf'];
+    const BEM_FONT_SIZE = 11;
 
     // พิกัดเป็นหน่วย pt วัดจากมุมบนซ้ายของหน้า (top) — x = จุดเริ่ม, x2 = ขอบขวาของเส้นประ, bottom = ก้นบรรทัด
     // หน้า 1 (A4 แนวตั้ง 595.32 x 841.92)
@@ -2079,41 +2083,43 @@
 
     async function buildBemFormPdf(r, f, requestedDocs) {
       if (!window.PDFLib || !window.fontkit) throw new Error('ไม่สามารถโหลดไลบรารี PDF ได้ กรุณาตรวจสอบอินเทอร์เน็ต');
-      const [tplRes, fontRes] = await Promise.all([fetch(BEM_TEMPLATE_URL), fetch(BEM_FONT_URL)]);
-      if (!tplRes.ok || !fontRes.ok) throw new Error('ไม่พบไฟล์แบบฟอร์มต้นฉบับหรือฟอนต์ในโฟลเดอร์ templates กรุณาอัปโหลดโฟลเดอร์ templates ขึ้นเว็บ');
+      const tplRes = await fetch(BEM_TEMPLATE_URL);
+      let fontRes = null;
+      for (const u of BEM_FONT_URLS) {
+        try { const fr = await fetch(u); if (fr.ok) { fontRes = fr; break; } } catch (e) { /* ลองไฟล์ถัดไป */ }
+      }
+      if (!tplRes.ok || !fontRes) throw new Error('ไม่พบไฟล์แบบฟอร์มต้นฉบับหรือฟอนต์ในโฟลเดอร์ templates กรุณาอัปโหลดโฟลเดอร์ templates ขึ้นเว็บ');
       const { PDFDocument, rgb } = window.PDFLib;
       const pdf = await PDFDocument.load(await tplRes.arrayBuffer());
       pdf.registerFontkit(window.fontkit);
       const font = await pdf.embedFont(await fontRes.arrayBuffer(), { subset: true });
       const [p1, p2] = pdf.getPages();
-      const ink = rgb(0.05, 0.1, 0.55);
+      const ink = rgb(0, 0, 1); // น้ำเงิน 0,0,255
       const cat = r.category;
 
       // เขียนข้อความหนึ่งบรรทัด ย่อขนาดอัตโนมัติให้พอดีความกว้าง
-      const put = (page, text, x, top, maxW, size = 12, minSize = 7) => {
+      // เขียนข้อความหนึ่งบรรทัด ขนาดล็อกที่ BEM_FONT_SIZE (Tahoma 11) ไม่ย่อ ไม่ตัด — ถ้ายาวเกินช่องให้ทับได้
+      const put = (page, text, x, top) => {
         text = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
         if (!text) return;
-        let sz = size;
-        while (sz > minSize && font.widthOfTextAtSize(text, sz) > maxW) sz -= 0.5;
-        // ตัดท้ายด้วย … ถ้ายังยาวเกินที่ขนาดเล็กสุด
-        while (text.length > 1 && font.widthOfTextAtSize(text, sz) > maxW) text = text.slice(0, -2) + '…';
-        page.drawText(text, { x, y: page.getHeight() - top, size: sz, font, color: ink });
+        page.drawText(text, { x, y: page.getHeight() - top, size: BEM_FONT_SIZE, font, color: ink });
       };
       const field = (key, value) => {
         const c = BEM_P1_FIELDS[key];
-        put(p1, value, c.x, c.bottom - 4.8, c.x2 - c.x, 12);
+        put(p1, value, c.x, c.bottom - 4.8);
       };
       const check = (page, boxTop, x0 = 71.7) => {
         // เครื่องหมายถูกวาดด้วยเส้น ภายในกล่องที่ x0..x0+12.5
         const H = page.getHeight();
         const y = t => H - t;
-        const a = { x: x0 + 3.6, y: y(boxTop + 7.6) }, b = { x: x0 + 6.2, y: y(boxTop + 10.4) }, c = { x: x0 + 11, y: y(boxTop + 3.6) };
+        const UP = 1.5; // ยกเครื่องหมายถูกขึ้นเล็กน้อย
+        const a = { x: x0 + 3.6, y: y(boxTop + 7.6 - UP) }, b = { x: x0 + 6.2, y: y(boxTop + 10.4 - UP) }, c = { x: x0 + 11, y: y(boxTop + 3.6 - UP) };
         page.drawLine({ start: a, end: b, thickness: 1.6, color: ink });
         page.drawLine({ start: b, end: c, thickness: 1.6, color: ink });
       };
 
       // ส่วนที่ 1
-      field('name', r.requester_name);
+      field('name', f.name || r.requester_name);
       field('position', f.position);
       field('emp_id', f.emp_id);
       field('tel', f.tel);
@@ -2138,47 +2144,44 @@
       // ส่วนที่ 3 (หน้า 2): แถวแรกของตาราง
       const C = BEM_P2_COLS, row = BEM_P2_FIRST_ROW, rowH = row.bottom - row.top;
       const mid = row.top + rowH / 2 + 3;
-      const cellText = (i, text, size = 11) => put(p2, text, C[i] + 3, mid, C[i + 1] - C[i] - 6, size);
-      const cellLines = (i, text, size = 9) => {
-        // ตัดบรรทัดตามคำภาษาไทย (Intl.Segmenter) ไม่ตัดกลางคำ/กลางพยางค์ แล้วขึ้นบรรทัดที่ 2
+      // ทุกช่องในแถวใช้ขนาด 11 และเส้นฐาน (baseline) เดียวกัน จึงอยู่แถวเดียวกัน
+      const base = row.top + 10;
+      const cellText = (i, text) => put(p2, text, C[i] + 3, base);
+      const cellLines = (i, text) => {
+        // ตัดบรรทัดตามคำไทย (Intl.Segmenter) ไม่ตัดกลางคำ บรรทัดที่ 2 อยู่ใต้บรรทัดแรก (ทับเส้นล่างได้)
         const maxW = C[i + 1] - C[i] - 6;
         const clean = String(text || '').replace(/\s+/g, ' ').trim();
+        if (!clean) return;
         let units;
         if (window.Intl && Intl.Segmenter) {
-          units = Array.from(new Intl.Segmenter('th', { granularity: 'word' }).segment(clean), s => s.segment);
+          units = Array.from(new Intl.Segmenter('th', { granularity: 'word' }).segment(clean), x => x.segment);
         } else {
-          // fallback: ตัดทีละตัวอักษร แต่ไม่ตัดก่อนสระ/วรรณยุกต์ และไม่ทิ้งสระนำ (เแโใไ) ไว้ท้ายบรรทัด
-          units = []; 
+          units = [];
           for (const ch of Array.from(clean)) {
             const last = units[units.length - 1];
             if (last && (/[\u0E30-\u0E3A\u0E45-\u0E4E]/.test(ch) || /[\u0E40-\u0E44]$/.test(last))) units[units.length - 1] += ch;
             else units.push(ch);
           }
         }
-        let l1 = '', k = 0;
-        while (k < units.length && font.widthOfTextAtSize(l1 + units[k], size) <= maxW) l1 += units[k++];
-        if (k === 0 && units.length) {
-          // คำแรกยาวกว่าช่อง: ยอมตัดทีละตัวอักษร (ไม่ตัดก่อนสระ/วรรณยุกต์)
-          const chars = Array.from(units[0]);
-          while (k < chars.length && font.widthOfTextAtSize(l1 + chars[k], size) <= maxW) l1 += chars[k++];
-          while (k < chars.length && /[\u0E30-\u0E3A\u0E45-\u0E4E]/.test(chars[k])) l1 += chars[k++];
-          units = [chars.slice(k).join(''), ...units.slice(1)]; k = 0;
+        const lines = [''];
+        for (const u of units) {
+          const cur = lines[lines.length - 1];
+          if (cur && font.widthOfTextAtSize(cur + u, BEM_FONT_SIZE) > maxW && lines.length < 2) lines.push(u.trimStart());
+          else lines[lines.length - 1] = cur + u;
         }
-        const l2 = units.slice(k).join('').trim();
-        put(p2, l1.trim(), C[i] + 3, row.top + 8.8, maxW, size, 6.5);
-        put(p2, l2, C[i] + 3, row.top + 17.8, maxW, size, 6.5);
+        lines.forEach((ln, k) => put(p2, ln.trim(), C[i] + 3, base + k * 10.5));
       };
       const tick = i => check(p2, row.top + 2, (C[i] + C[i + 1]) / 2 - 6.25);
       cellText(0, '1');
-      cellText(1, r.chemical_name);
-      cellText(2, r.item_number || '', 10);
+      cellLines(1, r.chemical_name);
+      cellText(2, r.item_number || '');
       if (cat === 'HAZARDOUS_CHEMICAL') tick(3);
       if (cat === 'HAZARDOUS_SUBSTANCE') tick(4);
       if (cat === 'FLAMMABLE') tick(5);
       cellLines(6, r.purpose);
-      cellText(7, `${r.total_quantity} ${r.unit}`, 10);
+      cellText(7, `${r.total_quantity} ${r.unit}`);
       cellLines(8, f.storage_area);
-      cellText(9, r.bem_sds_no || '', 10);
+      cellText(9, r.bem_sds_no || '');
 
       const bytes = await pdf.save();
       return { blob: new Blob([bytes], { type: 'application/pdf' }), fileName: `BEM_Form_${r.id}.pdf` };
