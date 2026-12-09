@@ -805,7 +805,7 @@
             <div class="form-group">
               <label for="ncSdsFile">ไฟล์ SDS (.pdf) <span class="req-star">*</span></label>
               <input type="file" id="ncSdsFile" accept="application/pdf" required>
-              <span class="help-text">ขนาดไฟล์ไม่เกิน 15 MB (ใช้สำหรับให้ AI สกัดข้อมูลและสร้าง QR Code)</span>
+              <span class="help-text">ขนาดไฟล์ไม่เกิน 15 MB (ใช้สร้าง QR Code และให้ Safety ใช้จัดทำ สอ.1)</span>
             </div>
             <div class="form-group">
               <label for="ncPhotoFile">รูปสารเคมี (.jpg / .png)</label>
@@ -1617,7 +1617,7 @@
         const t = localStorage.getItem('chem_token');
         const u = localStorage.getItem('chem_user');
         if (t && u) {
-          // โทเค็นหมดอายุแล้ว (ระบบกำหนด 24 ชม.) -> ล้างทิ้งและกลับไปหน้า Login ตั้งแต่ตอนเปิดแอป
+          // โทเค็นหมดอายุแล้ว (ระบบกำหนด 7 วัน) -> ล้างทิ้งและกลับไปหน้า Login ตั้งแต่ตอนเปิดแอป
           if (jwtExpiry(t) <= Date.now()) {
             localStorage.removeItem('chem_token');
             localStorage.removeItem('chem_user');
@@ -2917,7 +2917,7 @@
 
       const btn = $('ncSubmitBtn');
       btn.disabled = true;
-      btn.textContent = 'กำลังอัปโหลดไปยัง Drive และให้ AI อ่าน SDS...';
+      btn.textContent = 'กำลังสร้างโฟลเดอร์และอัปโหลดไฟล์ไปยัง Drive...';
       try {
         const sds_base64 = await fileToBase64(sdsFile);
         const photoFile = $('ncPhotoFile').files[0];
@@ -2945,8 +2945,8 @@
         hideAlert($('newChemThresholdAlert'));
         switchTab('requests');
         let msg = `ส่งคำขอสารเคมีใหม่สำเร็จ! เลขที่คำขอ: ${res.requestId}`;
-        if (res.ai_warning) msg += ` (หมายเหตุ AI: ${res.ai_warning})`;
-        showAlert($('globalAlert'), msg, res.ai_warning ? 'warning' : 'success');
+        if (res.email_warning) msg += ` (${res.email_warning})`;
+        showAlert($('globalAlert'), msg, res.email_warning ? 'warning' : 'success');
       } catch (err) {
         showAlert($('globalAlert'), err.message, 'danger');
       } finally {
