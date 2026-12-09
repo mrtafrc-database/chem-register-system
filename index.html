@@ -1586,7 +1586,7 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401 && path !== '/api/auth/login') {
-          logout();
+          logout('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง');
         }
         throw new Error(data.error || `HTTP ${res.status}`);
       }
@@ -1603,11 +1603,26 @@
       } catch {}
     }
 
+    // อ่านเวลาหมดอายุ (exp, หน่วยมิลลิวินาที) จาก JWT ฝั่งเบราว์เซอร์ (ไม่ได้ตรวจลายเซ็น ใช้เพื่อเช็กว่าหมดอายุหรือยังเท่านั้น)
+    function jwtExpiry(token) {
+      try {
+        const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        const json = decodeURIComponent(escape(atob(b64 + '='.repeat((4 - b64.length % 4) % 4))));
+        return Number(JSON.parse(json).exp) || 0;
+      } catch { return 0; }
+    }
+
     function loadSession() {
       try {
         const t = localStorage.getItem('chem_token');
         const u = localStorage.getItem('chem_user');
         if (t && u) {
+          // โทเค็นหมดอายุแล้ว (ระบบกำหนด 24 ชม.) -> ล้างทิ้งและกลับไปหน้า Login ตั้งแต่ตอนเปิดแอป
+          if (jwtExpiry(t) <= Date.now()) {
+            localStorage.removeItem('chem_token');
+            localStorage.removeItem('chem_user');
+            return 'expired';
+          }
           authToken = t;
           currentUser = JSON.parse(u);
           return true;
@@ -1616,7 +1631,7 @@
       return false;
     }
 
-    function logout() {
+    function logout(reason) {
       authToken = null;
       currentUser = null;
       try {
@@ -1626,6 +1641,7 @@
       $('appView').classList.add('hidden');
       $('userArea').classList.add('hidden');
       $('loginView').classList.remove('hidden');
+      if (reason && $('loginAlert')) showAlert($('loginAlert'), reason, 'warning');
     }
 
     // --- Init UI Components ---
@@ -3334,8 +3350,11 @@
     // --- Boot ---
     buildSor1Inputs();
     checkApiHealth();
-    if (loadSession()) {
+    const sessionState = loadSession();
+    if (sessionState === true) {
       enterApp();
+    } else if (sessionState === 'expired') {
+      showAlert($('loginAlert'), 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง', 'warning');
     }
   </script>
 </body>
