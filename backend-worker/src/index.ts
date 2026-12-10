@@ -134,6 +134,7 @@ ${next}
   const safety = env.SAFETY_EMAIL || '';
   return {
     event: meta.event,
+    notifyDept: !meta.toSafety,
     to: meta.toSafety ? safety : (p.to || ''),
     cc: meta.toSafety ? '' : safety,
     subject: `${meta.subject} เลขคำขอ ${p.requestId}`,
@@ -160,7 +161,8 @@ async function safeEmail(env: Env, payload: Record<string, unknown>): Promise<st
         ...mail,
         requestId: payload.requestId,
         requesterName: payload.requesterName,
-        chemicalName: payload.chemicalName || ''
+        chemicalName: payload.chemicalName || '',
+        department: normDept(payload.department) // Title ใน SharePoint List Sections
       })
     });
     if (!res.ok) throw new Error(`Flow HTTP ${res.status}`);
