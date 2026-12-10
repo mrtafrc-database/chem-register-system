@@ -641,37 +641,57 @@ export default {
         return json({ ok: true, status: 'WAITING_SAFETY_NFPA' });
       }
 
-      // [PUT] /api/safety/requests/stage2-nfpa — Safety ตรวจแก้ป้าย NFPA และบันทึกไฟล์ PDF ฉบับสมบูรณ์
+      // [PUT] /api/safety/requests/nfpa-file — Safety แนบไฟล์ NFPA ที่ปริ๊นและเซ็นต์แล้ว บันทึกเข้า Drive (ยังไม่ปิดงาน)
+      if (path === '/api/safety/requests/nfpa-file' && req.method === 'PUT') {
+        if (user.role !== 'safety') return json({ error: 'Forbidden' }, 403);
+        const body: any = await req.json();
+        const reqRow: any = await env.DB.prepare('SELECT * FROM requests WHERE id = ?').bind(body.request_id).first();
+        if (!reqRow) return json({ error: 'ไม่พบคำขอ' }, 404);
+        if (reqRow.status !== 'WAITING_SAFETY_NFPA') return json({ error: 'คำขอนี้ไม่ได้อยู่ในสถานะรอทำป้าย NFPA' }, 409);
+        if (!body.file_base64) return json({ error: 'ไม่พบไฟล์ที่แนบ' }, 400);
+        const chem: any = await env.DB.prepare('SELECT * FROM chemicals WHERE id = ?').bind(reqRow.chemical_id).first();
+
+        const saved = await callAppsScript(env, 'SAVE_GENERATED_DOC', {
+          folderId: chem.drive_folder_id,
+          fileName: `NFPA_${chem.item_number}_${safeFileName(chem.item_name || '')}_signed_${safeFileName(body.file_name || 'file')}`,
+          mimeType: body.mime || 'application/octet-stream',
+          fileBase64: body.file_base64
+        });
+
+        await env.DB.prepare('UPDATE chemicals SET nfpa_pdf_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+          .bind(saved.fileUrl, chem.id).run();
+
+        return json({ ok: true, nfpaFileUrl: saved.fileUrl });
+      }
+
+      // [PUT] /api/safety/requests/stage2-nfpa — ปิดงาน: บันทึกข้อมูลป้าย NFPA และขึ้นทะเบียนสารเคมี (ต้องบันทึกไฟล์เข้า Drive ก่อน)
       if (path === '/api/safety/requests/stage2-nfpa' && req.method === 'PUT') {
         if (user.role !== 'safety') return json({ error: 'Forbidden' }, 403);
         const body: any = await req.json();
         const reqRow: any = await env.DB.prepare('SELECT * FROM requests WHERE id = ?').bind(body.request_id).first();
         if (!reqRow) return json({ error: 'ไม่พบคำขอ' }, 404);
+        if (reqRow.status !== 'WAITING_SAFETY_NFPA') return json({ error: 'คำขอนี้ไม่ได้อยู่ในสถานะรอทำป้าย NFPA' }, 409);
         const chem: any = await env.DB.prepare('SELECT * FROM chemicals WHERE id = ?').bind(reqRow.chemical_id).first();
-
-        const savedPdf = await callAppsScript(env, 'SAVE_GENERATED_DOC', {
-          folderId: chem.drive_folder_id,
-          fileName: `NFPA_${chem.item_number}_${chem.item_name}.pdf`,
-          mimeType: 'application/pdf',
-          fileBase64: body.nfpa_pdf_base64
-        });
+        if (!chem) return json({ error: 'ไม่พบสารเคมี' }, 404);
+        if (!chem.nfpa_pdf_url) return json({ error: 'ยังไม่ได้บันทึกไฟล์ NFPA ที่เซ็นต์แล้วเข้า Drive กรุณาบันทึกไฟล์ก่อนปิดงาน' }, 409);
+        const nfpa = body.nfpa || {};
 
         await env.DB.prepare(`
           UPDATE chemicals SET
             storage_class = ?, ghs_codes_json = ?, ppe_json = ?, emergency_json = ?,
             nfpa_health = ?, nfpa_flammability = ?, nfpa_instability = ?, nfpa_special = ?,
-            nfpa_pdf_url = ?, status = 'REGISTERED', updated_at = CURRENT_TIMESTAMP
+            status = 'REGISTERED', updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
         `).bind(
-          body.storage_class, JSON.stringify(body.ghs_codes), JSON.stringify(body.ppe), JSON.stringify(body.emergency),
-          body.nfpa.health, body.nfpa.flammability, body.nfpa.instability, body.nfpa.special,
-          savedPdf.fileUrl, chem.id
+          body.storage_class ?? null, JSON.stringify(body.ghs_codes || []), JSON.stringify(body.ppe || []), JSON.stringify(body.emergency || {}),
+          nfpa.health ?? null, nfpa.flammability ?? null, nfpa.instability ?? null, nfpa.special ?? null,
+          chem.id
         ).run();
 
         await env.DB.prepare("UPDATE requests SET status = 'COMPLETED', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
           .bind(body.request_id).run();
 
-        return json({ ok: true, nfpaPdfUrl: savedPdf.fileUrl });
+        return json({ ok: true, nfpaPdfUrl: chem.nfpa_pdf_url });
       }
 
       // [POST] /api/requests/existing — สั่งซื้อสารเคมีเดิม (โควตาเดิม หรือ ขอเพิ่มปริมาณ)
