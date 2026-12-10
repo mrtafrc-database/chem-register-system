@@ -1165,7 +1165,15 @@
 
               <div class="action-row" style="margin-top:12px;">
                 <button type="button" class="btn btn-primary" id="downloadNfpaBtn">Generate &amp; ดาวน์โหลด NFPA (.docx)</button>
-                <button type="button" class="btn btn-success" id="saveNfpaCompleteBtn">บันทึกไฟล์เข้า Drive &amp; ปิดงาน (Complete)</button>
+              </div>
+              <div class="form-group" style="margin-top:14px;padding:12px;border:1px dashed var(--border);border-radius:8px;">
+                <label for="n2SignedFile">ไฟล์ NFPA ที่ปริ๊นและเซ็นต์แล้ว (สแกน .pdf / รูปภาพ)</label>
+                <input type="file" id="n2SignedFile" accept=".pdf,image/*,.doc,.docx">
+                <div class="help-text" id="n2SavedInfo">ขั้นตอน: ดาวน์โหลด Word → ปริ๊นออกมาเซ็นต์ → สแกน → แนบไฟล์ที่นี่ → กด "บันทึกไฟล์เข้า Drive" → จากนั้นกด "ปิดงาน"</div>
+              </div>
+              <div class="action-row" style="margin-top:8px;">
+                <button type="button" class="btn btn-primary" id="saveNfpaDriveBtn">บันทึกไฟล์เข้า Drive</button>
+                <button type="button" class="btn btn-success" id="closeNfpaBtn">ปิดงาน</button>
               </div>
             </div>
 
@@ -2424,6 +2432,8 @@
       $('n2SdsName').value = r.chemical_name || '';
       $('n2ItemName').value = r.item_name || '';
       $('n2ItemNumber').value = r.item_number || '';
+      if ($('n2SignedFile')) $('n2SignedFile').value = '';
+      showNfpaSaved(r.nfpa_pdf_url || '');
 
       const h = r.nfpa_health !== null && r.nfpa_health !== undefined ? r.nfpa_health : '';
       const f = r.nfpa_flammability !== null && r.nfpa_flammability !== undefined ? r.nfpa_flammability : '';
@@ -3453,16 +3463,62 @@
       }
     });
 
-    // Save NFPA to Google Drive & Complete Stage 2
-    $('saveNfpaCompleteBtn').addEventListener('click', async () => {
+    // แสดงสถานะไฟล์ที่บันทึกเข้า Drive แล้ว
+    function showNfpaSaved(url) {
+      const el = $('n2SavedInfo');
+      if (!el) return;
+      el.innerHTML = url
+        ? `✅ บันทึกไฟล์เข้า Drive แล้ว: <a href="${escapeHtml(url)}" target="_blank" rel="noopener">เปิดไฟล์</a> — กด "ปิดงาน" เพื่อขึ้นทะเบียนสารเคมี (แนบไฟล์ใหม่แล้วกดบันทึกอีกครั้งได้หากต้องการเปลี่ยน)`
+        : 'ขั้นตอน: ดาวน์โหลด Word → ปริ๊นออกมาเซ็นต์ → สแกน → แนบไฟล์ที่นี่ → กด "บันทึกไฟล์เข้า Drive" → จากนั้นกด "ปิดงาน"';
+    }
+
+    // 1) บันทึกไฟล์ NFPA ที่เซ็นต์แล้วเข้า Drive (ยังไม่ปิดงาน)
+    $('saveNfpaDriveBtn').addEventListener('click', async () => {
       if (!activeRequest) return;
       hideAlert($('globalAlert'));
-      const btn = $('saveNfpaCompleteBtn');
+      const file = $('n2SignedFile').files[0];
+      if (!file) {
+        showAlert($('globalAlert'), 'กรุณาแนบไฟล์ NFPA ที่ปริ๊นและเซ็นต์แล้ว (สแกน) ก่อนบันทึกเข้า Drive', 'warning');
+        return;
+      }
+      const btn = $('saveNfpaDriveBtn');
       btn.disabled = true;
-      btn.textContent = 'กำลังสร้าง PDF และบันทึกเข้า Drive...';
+      btn.textContent = 'กำลังบันทึกเข้า Drive...';
       try {
-        const { base64 } = await buildNfpaPdf();
-        const docx = await buildNfpaDocx();
+        const res = await apiFetch('/api/safety/requests/nfpa-file', {
+          method: 'PUT',
+          body: JSON.stringify({
+            request_id: activeRequest.id,
+            file_name: file.name,
+            mime: file.type || 'application/octet-stream',
+            file_base64: await fileToBase64(file)
+          })
+        });
+        activeRequest.nfpa_pdf_url = res.nfpaFileUrl;
+        $('n2SignedFile').value = '';
+        showNfpaSaved(res.nfpaFileUrl);
+        showAlert($('globalAlert'), 'บันทึกไฟล์ NFPA ที่เซ็นต์แล้วเข้า Google Drive เรียบร้อย กดปุ่ม "ปิดงาน" เมื่อพร้อม', 'success');
+      } catch (err) {
+        showAlert($('globalAlert'), err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกไฟล์เข้า Drive';
+      }
+    });
+
+    // 2) ปิดงาน: บันทึกข้อมูลป้าย + ขึ้นทะเบียนสารเคมี (ต้องบันทึกไฟล์เข้า Drive ก่อน)
+    $('closeNfpaBtn').addEventListener('click', async () => {
+      if (!activeRequest) return;
+      hideAlert($('globalAlert'));
+      if (!activeRequest.nfpa_pdf_url) {
+        showAlert($('globalAlert'), 'ยังไม่ได้บันทึกไฟล์ NFPA ที่เซ็นต์แล้วเข้า Drive กรุณากด "บันทึกไฟล์เข้า Drive" ก่อนปิดงาน', 'warning');
+        return;
+      }
+      if (!confirm('ยืนยันปิดงานและขึ้นทะเบียนสารเคมีนี้?')) return;
+      const btn = $('closeNfpaBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังปิดงาน...';
+      try {
         const storageClass = $('n2StorageCustom').value.trim() || $('n2StorageClass').value;
         const ppe = [...document.querySelectorAll('.n2-ppe:checked')].map(c => c.value);
         const emergency = {
@@ -3490,19 +3546,17 @@
               flammability: $('n2Flam').value === '' ? null : Number($('n2Flam').value),
               instability: $('n2React').value === '' ? null : Number($('n2React').value),
               special: $('n2Spec').value.trim() || null
-            },
-            nfpa_pdf_base64: base64
+            }
           })
         });
 
-        triggerDownload(docx.blob, docx.fileName);
         switchTab('requests');
-        showAlert($('globalAlert'), 'บันทึกป้าย NFPA 704 เข้า Google Drive และขึ้นทะเบียนสารเคมีเสร็จสมบูรณ์แล้ว!', 'success');
+        showAlert($('globalAlert'), 'ปิดงานเรียบร้อย: ขึ้นทะเบียนสารเคมีและเก็บป้าย NFPA 704 แล้ว!', 'success');
       } catch (err) {
         showAlert($('globalAlert'), err.message, 'danger');
       } finally {
         btn.disabled = false;
-        btn.textContent = 'บันทึกไฟล์เข้า Drive & ปิดงาน (Complete)';
+        btn.textContent = 'ปิดงาน';
       }
     });
 
