@@ -3533,7 +3533,7 @@
           approved_by: $('n2ApprovedBy').value.trim()
         };
 
-        await apiFetch('/api/safety/requests/stage2-nfpa', {
+        const closeRes = await apiFetch('/api/safety/requests/stage2-nfpa', {
           method: 'PUT',
           body: JSON.stringify({
             request_id: activeRequest.id,
@@ -3551,7 +3551,7 @@
         });
 
         switchTab('requests');
-        showAlert($('globalAlert'), 'ปิดงานเรียบร้อย: ขึ้นทะเบียนสารเคมีและเก็บป้าย NFPA 704 แล้ว!', 'success');
+        showAlert($('globalAlert'), 'ปิดงานเรียบร้อย: ขึ้นทะเบียนสารเคมีและเก็บป้าย NFPA 704 แล้ว!' + (closeRes && closeRes.email_warning ? ' (' + closeRes.email_warning + ')' : ''), closeRes && closeRes.email_warning ? 'warning' : 'success');
       } catch (err) {
         showAlert($('globalAlert'), err.message, 'danger');
       } finally {
