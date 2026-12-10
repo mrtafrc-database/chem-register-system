@@ -6,6 +6,11 @@ export interface Env {
   GEMINI_MODEL?: string; // ไม่บังคับ: ตั้งใน Variables เพื่อเปลี่ยนโมเดลโดยไม่ต้องแก้โค้ด
   GAS_WEBHOOK_URL: string;
   GAS_SHARED_SECRET: string;
+  // อีเมล: ส่งผ่าน Power Automate (When an HTTP request is received) — ตั้งเป็น Secret ทั้งหมด
+  FLOW_EMAIL_URL: string;     // HTTP POST URL ของ flow
+  FLOW_SHARED_SECRET?: string; // ไม่บังคับ: ส่งไปใน body ให้ flow ตรวจ
+  SAFETY_EMAIL: string;       // อีเมล Safety (คั่นหลายคนด้วย ;)
+  APP_URL?: string;           // ลิงก์เข้าแอพ (ไม่บังคับ)
 }
 
 type ChemCategory = 'GENERAL' | 'HAZARDOUS_CHEMICAL' | 'HAZARDOUS_SUBSTANCE' | 'FLAMMABLE';
@@ -74,10 +79,91 @@ async function callAppsScript(env: Env, action: string, payload: Record<string, 
   return data;
 }
 
-// ส่งอีเมลแบบไม่ให้ความล้มเหลวของอีเมลทำให้การเปลี่ยนสถานะที่บันทึกแล้วดูเหมือนล้มเหลว
+// --- อีเมล: Worker สร้างหัวข้อ + เนื้อหา HTML เอง แล้วยิง HTTP POST ไปที่ Power Automate flow (ตัว flow แค่ส่งเมลตามที่ได้รับ) ---
+function escHtml(v: unknown): string {
+  return String(v === null || v === undefined ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// ชื่อ event ที่ flow ได้รับ (field "event")
+//  NEW_REQUEST, REQUEST_DOCS, DOCS_SUBMITTED, SEND_BEM, BEM_APPROVED, CLOSED  (+ APPROVED, REJECTED, REVISION)
+const EMAIL_EVENTS: Record<string, { event: string; subject: string; badge: string; toSafety?: boolean }> = {
+  NEW_REQUEST:    { event: 'NEW_REQUEST',    toSafety: true,  subject: '🆕 [ส่งคำขอขึ้นทะเบียนสารเคมีใหม่]', badge: 'ส่งคำขอขึ้นทะเบียนสารเคมีใหม่ รอ Safety ตรวจสอบ' },
+  RETURN:         { event: 'REQUEST_DOCS',   subject: '📎 [ขอเอกสารเพิ่มเติม]',            badge: 'Safety ขอเอกสารเพิ่มเติมจากแผนก' },
+  DOCS_SUBMITTED: { event: 'DOCS_SUBMITTED', toSafety: true,  subject: '📥 [แผนกส่งเอกสารแล้ว]',            badge: 'แผนกส่งเอกสารแล้ว รอ Safety ตรวจสอบอีกครั้ง' },
+  SEND_BEM:       { event: 'SEND_BEM',       subject: '📤 [ส่งเอกสารให้ BEM พิจารณา]',      badge: 'Safety ส่งเอกสารให้ BEM พิจารณาแล้ว รอผลอนุมัติ' },
+  APPROVE_BEM:    { event: 'BEM_APPROVED',   subject: '✅ [BEM อนุมัติสารเคมี]',            badge: 'BEM อนุมัติสารเคมีแล้ว' },
+  APPROVE:        { event: 'APPROVED',       subject: '✅ [อนุมัติคำขอสารเคมี]',            badge: 'อนุมัติแล้ว (Approved)' },
+  REJECT:         { event: 'REJECTED',       subject: '❌ [ไม่อนุมัติคำขอสารเคมี]',         badge: 'ไม่อนุมัติ (Rejected)' },
+  REVISION:       { event: 'REVISION',       subject: '⚠️ [แก้ไขข้อมูลคำขอสารเคมี]',        badge: 'ส่งกลับเพื่อแก้ไขข้อมูล/เอกสาร' },
+  CLOSED:         { event: 'CLOSED',         subject: '🏁 [ปิดงาน ขึ้นทะเบียนสารเคมีเสร็จสมบูรณ์]', badge: 'ปิดงานแล้ว: ขึ้นทะเบียนสารเคมีและออกป้าย NFPA 704 เรียบร้อย' }
+};
+
+function renderEmail(env: Env, p: Record<string, any>) {
+  const meta = EMAIL_EVENTS[String(p.decision)];
+  if (!meta) throw new Error(`Unknown email decision: ${p.decision}`);
+  const appUrl = env.APP_URL || `${env.FRONTEND_ORIGIN}/chem-register-system/`;
+  let next = '<p>กรุณาเข้าสู่ระบบเพื่อตรวจสอบรายละเอียด</p>';
+  switch (p.decision) {
+    case 'NEW_REQUEST': next = '<p>กรุณาเข้าสู่ระบบเพื่อตรวจสอบคำขอและเลือกประเภทสารเคมี</p>'; break;
+    case 'RETURN': {
+      const docs = (p.requestedDocs || []).map((d: string) => `<li>${escHtml(d)}</li>`).join('');
+      next = `<p><b>เอกสารที่ Safety ต้องการจากแผนก:</b></p><ol>${docs}</ol><p>กรุณาเข้าสู่ระบบ กรอกข้อมูลที่ขาด กด Generate แบบฟอร์ม BEM พิมพ์และเซ็นชื่อ แนบเอกสารอื่นๆ แล้วกด Submit กลับมาที่ Safety</p>`;
+      break;
+    }
+    case 'DOCS_SUBMITTED': next = '<p>กรุณาเข้าสู่ระบบเพื่อตรวจเอกสาร จัดทำ สอ.1 แล้วกด "รอ BEM อนุมัติ" (เอกสารครบ) หรือ "ขอเอกสารเพิ่มจากแผนก" (เอกสารไม่ครบ)</p>'; break;
+    case 'SEND_BEM': next = '<p>Safety ได้ส่งเอกสารให้ BEM พิจารณาแล้ว เมื่อ BEM อนุมัติ ระบบจะแจ้งอีกครั้ง</p>'; break;
+    case 'APPROVE_BEM': case 'APPROVE':
+      next = '<p>กรุณาดำเนินการ <b>สั่งซื้อและ register item ใน Maximo</b> จากนั้นกลับเข้ามาอัปเดต <b>Item Name / Item Number</b> ในระบบ เพื่อให้ Safety จัดทำป้าย NFPA 704 ต่อไป</p>'; break;
+    case 'CLOSED':
+      next = `<p>Item: <b>${escHtml(p.itemNumber || '-')} ${escHtml(p.itemName || '')}</b></p>${p.nfpaUrl ? `<p><a href="${escHtml(p.nfpaUrl)}">เปิดไฟล์ป้าย NFPA 704 (ฉบับเซ็นต์)</a></p>` : ''}`; break;
+  }
+  const html = `<div style="font-family:Tahoma,sans-serif;line-height:1.6;">
+<h3>${escHtml(meta.subject.replace(/^\S+\s/, ''))} (${escHtml(p.requestId)})</h3>
+<p>เรียน ${meta.toSafety ? 'เจ้าหน้าที่ Safety' : 'คุณ ' + escHtml(p.requesterName)},</p>
+<p><strong>สถานะ:</strong> ${escHtml(meta.badge)}</p>
+<ul>
+<li><strong>สารเคมี:</strong> ${escHtml(p.chemicalName || '-')}</li>
+<li><strong>ผู้ขอ:</strong> ${escHtml(p.requesterName)}${p.department ? ' (' + escHtml(p.department) + ')' : ''}</li>
+<li><strong>ปริมาณที่ขอ:</strong> ${escHtml(p.quantityText)}</li>
+<li><strong>วัตถุประสงค์:</strong> ${escHtml(p.purpose)}</li>
+${p.reviewNote ? `<li><strong>หมายเหตุจาก Safety:</strong> ${escHtml(p.reviewNote)}</li>` : ''}
+</ul>
+${next}
+<p><a href="${escHtml(appUrl)}">เปิดระบบ</a></p></div>`;
+  const safety = env.SAFETY_EMAIL || '';
+  return {
+    event: meta.event,
+    to: meta.toSafety ? safety : (p.to || ''),
+    cc: meta.toSafety ? '' : safety,
+    subject: `${meta.subject} เลขคำขอ ${p.requestId}`,
+    html
+  };
+}
+
+async function chemNameOf(env: Env, chemicalId: unknown): Promise<string> {
+  const row: any = await env.DB.prepare('SELECT chemical_name FROM chemicals WHERE id = ?').bind(chemicalId).first();
+  return row ? row.chemical_name : '';
+}
+
+// ส่งอีเมลผ่าน Power Automate แบบไม่ให้ความล้มเหลวของอีเมลทำให้การเปลี่ยนสถานะที่บันทึกแล้วดูเหมือนล้มเหลว
 async function safeEmail(env: Env, payload: Record<string, unknown>): Promise<string | null> {
   try {
-    await callAppsScript(env, 'SEND_EMAIL', payload);
+    if (!env.FLOW_EMAIL_URL) throw new Error('ยังไม่ได้ตั้งค่า FLOW_EMAIL_URL');
+    const mail = renderEmail(env, payload);
+    if (!mail.to) throw new Error('ไม่พบอีเมลผู้รับ');
+    const res = await fetch(env.FLOW_EMAIL_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        secret: env.FLOW_SHARED_SECRET || '',
+        ...mail,
+        requestId: payload.requestId,
+        requesterName: payload.requesterName,
+        chemicalName: payload.chemicalName || ''
+      })
+    });
+    if (!res.ok) throw new Error(`Flow HTTP ${res.status}`);
     return null;
   } catch (err: any) {
     return `บันทึกสำเร็จ แต่ส่งอีเมลไม่สำเร็จ: ${err.message}`;
@@ -539,6 +625,8 @@ export default {
           decision: decision === 'APPROVE' && isNew && reqRow.status === 'PENDING_BEM_APPROVAL' ? 'APPROVE_BEM' : decision,
           requestId: reqRow.id,
           requesterName: reqRow.requester_name,
+          department: reqRow.department,
+          chemicalName: await chemNameOf(env, reqRow.chemical_id),
           purpose: reqRow.purpose,
           quantityText: `${reqRow.max_order} x ${reqRow.container_size} ${reqRow.unit}`,
           reviewNote: note,
@@ -608,6 +696,8 @@ export default {
           decision: 'DOCS_SUBMITTED',
           requestId: reqRow.id,
           requesterName: reqRow.requester_name,
+          department: reqRow.department,
+          chemicalName: await chemNameOf(env, reqRow.chemical_id),
           purpose: reqRow.purpose,
           quantityText: `${reqRow.max_order} x ${reqRow.container_size} ${reqRow.unit}`,
           reviewNote: ''
@@ -691,7 +781,21 @@ export default {
         await env.DB.prepare("UPDATE requests SET status = 'COMPLETED', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
           .bind(body.request_id).run();
 
-        return json({ ok: true, nfpaPdfUrl: chem.nfpa_pdf_url });
+        const emailWarning = await safeEmail(env, {
+          to: reqRow.requester_email,
+          decision: 'CLOSED',
+          requestId: reqRow.id,
+          requesterName: reqRow.requester_name,
+          department: reqRow.department,
+          chemicalName: chem.chemical_name,
+          purpose: reqRow.purpose,
+          quantityText: `${reqRow.max_order} x ${reqRow.container_size} ${reqRow.unit}`,
+          itemName: chem.item_name,
+          itemNumber: chem.item_number,
+          nfpaUrl: chem.nfpa_pdf_url
+        });
+
+        return json({ ok: true, nfpaPdfUrl: chem.nfpa_pdf_url, email_warning: emailWarning });
       }
 
       // [POST] /api/requests/existing — สั่งซื้อสารเคมีเดิม (โควตาเดิม หรือ ขอเพิ่มปริมาณ)
