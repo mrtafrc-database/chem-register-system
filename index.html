@@ -2320,7 +2320,7 @@
       $('s1BemSdsNo').closest('.form-group').classList.toggle('hidden', !(mode === 'bem' || mode === 'readonly'));
       $('s1GeneralNotice').classList.toggle('hidden', !(isNew && isGeneral && actionable));
       $('s1SorOr1Block').classList.toggle('hidden', !(isNew && !isGeneral && (mode === 'recheck' || mode === 'bem' || mode === 'readonly')));
-      $('s1DocsBlock').classList.toggle('hidden', !(isNew && !isGeneral && (mode === 'review' || mode === 'recheck')));
+      $('s1DocsBlock').classList.toggle('hidden', !(isNew && !isGeneral && (mode === 'review' || mode === 'recheck' || mode === 'bem')));
 
       const hint = $('s1ReviewHint');
       if (isNew && !isGeneral && mode === 'review') {
@@ -2332,7 +2332,7 @@
         hint.innerHTML = 'แผนกส่งเอกสารกลับมาแล้ว: ตรวจเอกสารที่แนบ และจัดทำ สอ.1 (ด้านล่าง)<br>• เอกสาร<b>ครบ</b> → กด <b>รอ BEM อนุมัติ</b> (ส่งเอกสารทั้งหมดให้ BEM ภายนอกระบบ)<br>• เอกสาร<b>ไม่ครบ</b> → ติ๊กเอกสารที่ขาด ใส่ Remark แล้วกด <b>ขอเอกสารเพิ่มจากแผนก</b>';
         hint.classList.remove('hidden');
       } else if (isNew && !isGeneral && mode === 'bem') {
-        hint.innerHTML = 'ส่งเอกสารให้ BEM แล้ว — เมื่อ BEM อนุมัติ กรอกข้อมูลเพิ่ม (เช่น BEM SDS No.) แล้วกด <b>Approve</b> ระบบจะส่งอีเมลแจ้งแผนกให้สั่งซื้อ';
+        hint.innerHTML = 'ส่งเอกสารให้ BEM แล้ว<br>• BEM <b>อนุมัติ</b> → กรอกข้อมูลเพิ่ม (เช่น BEM SDS No.) แล้วกด <b>Approve</b> ระบบจะส่งอีเมลแจ้งแผนกให้สั่งซื้อ<br>• BEM <b>ขอเอกสารเพิ่ม / ไม่ผ่าน</b> → ติ๊กเอกสารที่ต้องแก้ ใส่ Remark แล้วกด <b>ขอเอกสารเพิ่มจากแผนก</b> (แผนกส่งกลับ → ตรวจ → รอ BEM อนุมัติ วนซ้ำจนกว่าจะอนุมัติ)';
         hint.classList.remove('hidden');
       } else {
         hint.classList.add('hidden');
@@ -2344,12 +2344,12 @@
       };
       if (mode === 'review') { show.approve = isGeneral; show.ret = !isGeneral; }
       if (mode === 'recheck') { show.sendBem = !isGeneral; show.ret = !isGeneral; show.approve = isGeneral; }
-      if (mode === 'bem') { show.approve = true; }
+      if (mode === 'bem') { show.approve = true; show.ret = !isGeneral; }
       if (mode === 'existing') { show.approve = true; show.revision = true; }
       $('btnApproveStage1').classList.toggle('hidden', !show.approve);
       $('btnReturnStage1').classList.toggle('hidden', !show.ret);
       $('btnSendBemStage1').classList.toggle('hidden', !show.sendBem);
-      $('btnReturnStage1').textContent = mode === 'recheck' ? 'ขอเอกสารเพิ่มจากแผนก' : 'Submit — ขอเอกสารจากแผนก (Return)';
+      $('btnReturnStage1').textContent = (mode === 'recheck' || mode === 'bem') ? 'ขอเอกสารเพิ่มจากแผนก' : 'Submit — ขอเอกสารจากแผนก (Return)';
       $('btnRevisionStage1').classList.toggle('hidden', !show.revision);
       $('btnRejectStage1').classList.toggle('hidden', !show.reject);
       $('s1DecisionArea').classList.toggle('hidden', !actionable);
@@ -2404,8 +2404,8 @@
 
       // เอกสารที่ขอ: ใช้ค่าที่เคยบันทึก ถ้ายังไม่มีให้เสนอค่าเริ่มต้นตามประเภท/ปริมาณ
       let wantedDocs = safeJsonParse(r.requested_docs_json, []);
-      if (r.status === 'PENDING_SAFETY_REVIEW') {
-        wantedDocs = []; // ตรวจรอบที่ 2: ติ๊กเฉพาะเอกสารที่ยังขาดเพื่อขอเพิ่ม
+      if (r.status === 'PENDING_SAFETY_REVIEW' || r.status === 'PENDING_BEM_APPROVAL') {
+        wantedDocs = []; // ตรวจรอบถัดไป / BEM ขอแก้: ติ๊กเฉพาะเอกสารที่ยังขาดหรือต้องแก้เพื่อขอเพิ่ม
       } else if (!wantedDocs.length) {
         wantedDocs = ['bem_form', 'emergency_plan'];
         if (r.category === 'HAZARDOUS_SUBSTANCE') wantedDocs.push('license_type3');
