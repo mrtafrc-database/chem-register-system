@@ -285,6 +285,15 @@
       font-weight: 700;
       white-space: nowrap;
     }
+    /* ป้ายสถานะในตาราง: ขึ้นบรรทัดใหม่ได้ เพื่อลดความกว้างคอลัมน์ให้เห็นปุ่มดำเนินการครบ */
+    table.data-table .badge-pending, table.data-table .badge-revision, table.data-table .badge-rejected,
+    table.data-table .badge-maximo, table.data-table .badge-nfpa, table.data-table .badge-completed {
+      white-space: normal;
+      max-width: 150px;
+      line-height: 1.35;
+      border-radius: 12px;
+      text-align: left;
+    }
     .badge-pending { background: #fef3c7; color: #92400e; }
     .badge-revision { background: #ffedd5; color: #9a3412; }
     .badge-rejected { background: #fee2e2; color: #991b1b; }
