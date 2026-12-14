@@ -165,7 +165,12 @@ async function safeEmail(env: Env, payload: Record<string, unknown>): Promise<st
         department: normDept(payload.department) // Title ใน SharePoint List Sections
       })
     });
-    if (!res.ok) throw new Error(`Flow HTTP ${res.status}`);
+    if (!res.ok) {
+      const url = String(env.FLOW_EMAIL_URL);
+      const detail = (await res.text().catch(() => '')).slice(0, 150);
+      // แสดงเฉพาะโดเมนและ 6 ตัวท้ายของลิงก์ เพื่อเทียบว่าตรงกับลิงก์ที่ตั้งไว้หรือไม่ (ไม่เปิดเผยลิงก์เต็ม)
+      throw new Error(`Flow HTTP ${res.status} [url: ${new URL(url).host} ...${url.slice(-6)}, len ${url.length}] ${detail}`);
+    }
     return null;
   } catch (err: any) {
     return `บันทึกสำเร็จ แต่ส่งอีเมลไม่สำเร็จ: ${err.message}`;
