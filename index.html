@@ -2340,7 +2340,7 @@
 
       // ปุ่มตัดสินใจ
       const show = {
-        approve: false, ret: false, revision: false, sendBem: false, reject: actionable
+        approve: false, ret: false, revision: false, sendBem: false, reject: actionable && !isNew // สารเคมีใหม่ไม่มีปุ่ม Reject (ใช้ขอเอกสารเพิ่มแทน)
       };
       if (mode === 'review') { show.approve = isGeneral; show.ret = !isGeneral; }
       if (mode === 'recheck') { show.sendBem = !isGeneral; show.ret = !isGeneral; show.approve = isGeneral; }
