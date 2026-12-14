@@ -87,57 +87,169 @@ function escHtml(v: unknown): string {
 
 // ชื่อ event ที่ flow ได้รับ (field "event")
 //  NEW_REQUEST, REQUEST_DOCS, DOCS_SUBMITTED, SEND_BEM, BEM_APPROVED, CLOSED  (+ APPROVED, REJECTED, REVISION)
-const EMAIL_EVENTS: Record<string, { event: string; subject: string; badge: string; toSafety?: boolean }> = {
-  NEW_REQUEST:    { event: 'NEW_REQUEST',    toSafety: true,  subject: '🆕 [ส่งคำขอขึ้นทะเบียนสารเคมีใหม่]', badge: 'ส่งคำขอขึ้นทะเบียนสารเคมีใหม่ รอ Safety ตรวจสอบ' },
-  RETURN:         { event: 'REQUEST_DOCS',   subject: '📎 [ขอเอกสารเพิ่มเติม]',            badge: 'Safety ขอเอกสารเพิ่มเติมจากแผนก' },
-  DOCS_SUBMITTED: { event: 'DOCS_SUBMITTED', toSafety: true,  subject: '📥 [แผนกส่งเอกสารแล้ว]',            badge: 'แผนกส่งเอกสารแล้ว รอ Safety ตรวจสอบอีกครั้ง' },
-  SEND_BEM:       { event: 'SEND_BEM',       subject: '📤 [ส่งเอกสารให้ BEM พิจารณา]',      badge: 'Safety ส่งเอกสารให้ BEM พิจารณาแล้ว รอผลอนุมัติ' },
-  APPROVE_BEM:    { event: 'BEM_APPROVED',   subject: '✅ [BEM อนุมัติสารเคมี]',            badge: 'BEM อนุมัติสารเคมีแล้ว' },
-  APPROVE:        { event: 'APPROVED',       subject: '✅ [อนุมัติคำขอสารเคมี]',            badge: 'อนุมัติแล้ว (Approved)' },
-  REJECT:         { event: 'REJECTED',       subject: '❌ [ไม่อนุมัติคำขอสารเคมี]',         badge: 'ไม่อนุมัติ (Rejected)' },
-  REVISION:       { event: 'REVISION',       subject: '⚠️ [แก้ไขข้อมูลคำขอสารเคมี]',        badge: 'ส่งกลับเพื่อแก้ไขข้อมูล/เอกสาร' },
-  CLOSED:         { event: 'CLOSED',         subject: '🏁 [ปิดงาน ขึ้นทะเบียนสารเคมีเสร็จสมบูรณ์]', badge: 'ปิดงานแล้ว: ขึ้นทะเบียนสารเคมีและออกป้าย NFPA 704 เรียบร้อย' }
+// โทนสีของอีเมลตามสถานะ: ฟ้า=ส่งคำขอใหม่, ส้ม=ขอเอกสาร/แก้ไข, เหลือง=แผนกส่งเอกสารแล้ว, ม่วง=ส่ง BEM, เขียว=อนุมัติ/ปิดงาน, แดง=ไม่อนุมัติ
+const EMAIL_THEMES: Record<string, { main: string; soft: string; text: string; onMain: string }> = {
+  blue:   { main: '#2563EB', soft: '#DBEAFE', text: '#1E40AF', onMain: '#FFFFFF' },
+  orange: { main: '#EA580C', soft: '#FFEDD5', text: '#9A3412', onMain: '#FFFFFF' },
+  yellow: { main: '#FACC15', soft: '#FEF9C3', text: '#854D0E', onMain: '#422006' },
+  purple: { main: '#7C3AED', soft: '#EDE9FE', text: '#5B21B6', onMain: '#FFFFFF' },
+  green:  { main: '#16A34A', soft: '#DCFCE7', text: '#166534', onMain: '#FFFFFF' },
+  red:    { main: '#DC2626', soft: '#FEE2E2', text: '#991B1B', onMain: '#FFFFFF' }
 };
+
+const EMAIL_EVENTS: Record<string, { event: string; subject: string; title: string; badge: string; theme: string; toSafety?: boolean }> = {
+  NEW_REQUEST:    { event: 'NEW_REQUEST',    toSafety: true, theme: 'blue',   subject: '[ส่งคำขอขึ้นทะเบียนสารเคมีใหม่]', title: 'ส่งคำขอขึ้นทะเบียนสารเคมีใหม่', badge: 'รอ Safety ตรวจสอบ' },
+  RETURN:         { event: 'REQUEST_DOCS',                   theme: 'orange', subject: '[ขอเอกสารเพิ่มเติม]',              title: 'ขอเอกสารเพิ่มเติมจากแผนก',     badge: 'รอแผนกส่งเอกสาร' },
+  DOCS_SUBMITTED: { event: 'DOCS_SUBMITTED', toSafety: true, theme: 'yellow', subject: '[แผนกส่งเอกสารแล้ว]',              title: 'แผนกส่งเอกสารแล้ว',            badge: 'รอ Safety ตรวจสอบอีกครั้ง' },
+  SEND_BEM:       { event: 'SEND_BEM',                       theme: 'purple', subject: '[ส่งเอกสารให้ BEM พิจารณา]',        title: 'ส่งเอกสารให้ BEM พิจารณา',      badge: 'รอผลอนุมัติจาก BEM' },
+  APPROVE_BEM:    { event: 'BEM_APPROVED',                   theme: 'green',  subject: '[BEM อนุมัติสารเคมี]',              title: 'BEM อนุมัติสารเคมีแล้ว',        badge: 'รอสั่งซื้อและ register ใน Maximo' },
+  APPROVE:        { event: 'APPROVED',                       theme: 'green',  subject: '[อนุมัติคำขอสารเคมี]',              title: 'อนุมัติคำขอสารเคมี',            badge: 'อนุมัติแล้ว' },
+  REJECT:         { event: 'REJECTED',                       theme: 'red',    subject: '[ไม่อนุมัติคำขอสารเคมี]',           title: 'ไม่อนุมัติคำขอสารเคมี',         badge: 'ไม่อนุมัติ' },
+  REVISION:       { event: 'REVISION',                       theme: 'orange', subject: '[แก้ไขข้อมูลคำขอสารเคมี]',          title: 'ส่งกลับเพื่อแก้ไขข้อมูล',        badge: 'รอแผนกแก้ไข' },
+  CLOSED:         { event: 'CLOSED',                         theme: 'green',  subject: '[ปิดงาน ขึ้นทะเบียนสารเคมีเสร็จสมบูรณ์]', title: 'ปิดงาน ขึ้นทะเบียนสารเคมีเสร็จสมบูรณ์', badge: 'เสร็จสมบูรณ์' }
+};
+
+// ข้อมูลประกอบอีเมลที่ดึงจากฐานข้อมูลล่าสุด (รูปสารเคมี, เอกสารที่ขอ/ส่งแล้ว, ลิงก์ไฟล์)
+async function loadEmailContext(env: Env, requestId: unknown): Promise<Record<string, any>> {
+  try {
+    const row: any = await env.DB.prepare(
+      `SELECT r.request_type, r.category, r.requested_docs_json, r.submitted_docs_json,
+              c.photo_file_url, c.sor_or_1_doc_url, c.nfpa_pdf_url, c.item_name, c.item_number
+       FROM requests r JOIN chemicals c ON r.chemical_id = c.id WHERE r.id = ?`
+    ).bind(requestId).first();
+    if (!row) return {};
+    return {
+      requestType: row.request_type,
+      category: row.category,
+      requestedDocKeys: parseJson<string[]>(row.requested_docs_json, []),
+      submittedDocKeys: parseJson<any[]>(row.submitted_docs_json, []).map((d: any) => d.key),
+      photoUrl: row.photo_file_url || '',
+      sorUrl: row.sor_or_1_doc_url || '',
+      nfpaUrl: row.nfpa_pdf_url || '',
+      itemName: row.item_name || '',
+      itemNumber: row.item_number || ''
+    };
+  } catch {
+    return {};
+  }
+}
+
+function chip(text: string, tone: 'green' | 'orange' | 'blue' | 'grey', href?: string): string {
+  const t = {
+    green:  ['#DCFCE7', '#166534'],
+    orange: ['#FFEDD5', '#9A3412'],
+    blue:   ['#DBEAFE', '#1E40AF'],
+    grey:   ['#F3F4F6', '#6B7280']
+  }[tone];
+  const inner = `<span style="display:inline-block;padding:3px 10px;border-radius:999px;background:${t[0]};color:${t[1]};font-size:12px;font-weight:bold;white-space:nowrap;">${escHtml(text)}</span>`;
+  return href ? `<a href="${escHtml(href)}" style="text-decoration:none;">${inner}</a>` : inner;
+}
 
 function renderEmail(env: Env, p: Record<string, any>) {
   const meta = EMAIL_EVENTS[String(p.decision)];
   if (!meta) throw new Error(`Unknown email decision: ${p.decision}`);
+  const th = EMAIL_THEMES[meta.theme];
   const appUrl = env.APP_URL || `${env.FRONTEND_ORIGIN}/chem-register-system/`;
-  let next = '<p>กรุณาเข้าสู่ระบบเพื่อตรวจสอบรายละเอียด</p>';
-  switch (p.decision) {
-    case 'NEW_REQUEST': next = '<p>กรุณาเข้าสู่ระบบเพื่อตรวจสอบคำขอและเลือกประเภทสารเคมี</p>'; break;
-    case 'RETURN': {
-      const docs = (p.requestedDocs || []).map((d: string) => `<li>${escHtml(d)}</li>`).join('');
-      next = `<p><b>เอกสารที่ Safety ต้องการจากแผนก:</b></p><ol>${docs}</ol><p>กรุณาเข้าสู่ระบบ กรอกข้อมูลที่ขาด กด Generate แบบฟอร์ม BEM พิมพ์และเซ็นชื่อ แนบเอกสารอื่นๆ แล้วกด Submit กลับมาที่ Safety</p>`;
-      break;
-    }
-    case 'DOCS_SUBMITTED': next = '<p>กรุณาเข้าสู่ระบบเพื่อตรวจเอกสาร จัดทำ สอ.1 แล้วกด "รอ BEM อนุมัติ" (เอกสารครบ) หรือ "ขอเอกสารเพิ่มจากแผนก" (เอกสารไม่ครบ)</p>'; break;
-    case 'SEND_BEM': next = '<p>Safety ได้ส่งเอกสารให้ BEM พิจารณาแล้ว เมื่อ BEM อนุมัติ ระบบจะแจ้งอีกครั้ง</p>'; break;
+  const FONT = "font-family:'Segoe UI',Tahoma,Arial,sans-serif;";
+  const decision = String(p.decision);
+
+  // ข้อความแนะนำขั้นตอนถัดไป
+  let nextTitle = 'ขั้นตอนถัดไป';
+  let nextHtml = 'กรุณาเข้าสู่ระบบเพื่อตรวจสอบรายละเอียด';
+  switch (decision) {
+    case 'NEW_REQUEST': nextHtml = 'กรุณาเข้าสู่ระบบเพื่อตรวจสอบคำขอและเลือกประเภทสารเคมี'; break;
+    case 'RETURN': nextHtml = 'กรุณาเข้าสู่ระบบ กรอกข้อมูลที่ขาด กด Generate แบบฟอร์ม BEM พิมพ์และเซ็นชื่อ แนบเอกสารตามรายการด้านล่าง แล้วกด Submit กลับมาที่ Safety'; break;
+    case 'DOCS_SUBMITTED': nextHtml = 'กรุณาตรวจเอกสารและจัดทำ สอ.1 แล้วกด <b>รอ BEM อนุมัติ</b> (เอกสารครบ) หรือ <b>ขอเอกสารเพิ่มจากแผนก</b> (เอกสารไม่ครบ)'; break;
+    case 'SEND_BEM': nextHtml = 'Safety ได้ส่งเอกสารให้ BEM พิจารณาแล้ว เมื่อ BEM อนุมัติ ระบบจะแจ้งอีกครั้ง'; break;
     case 'APPROVE_BEM': case 'APPROVE':
-      next = '<p>กรุณาดำเนินการ <b>สั่งซื้อและ register item ใน Maximo</b> จากนั้นกลับเข้ามาอัปเดต <b>Item Name / Item Number</b> ในระบบ เพื่อให้ Safety จัดทำป้าย NFPA 704 ต่อไป</p>'; break;
-    case 'CLOSED':
-      next = `<p>Item: <b>${escHtml(p.itemNumber || '-')} ${escHtml(p.itemName || '')}</b></p>${p.nfpaUrl ? `<p><a href="${escHtml(p.nfpaUrl)}">เปิดไฟล์ป้าย NFPA 704 (ฉบับเซ็นต์)</a></p>` : ''}`; break;
+      nextHtml = 'กรุณาสั่งซื้อและ <b>register item ใน Maximo</b> จากนั้นกลับเข้ามาอัปเดต <b>Item Name / Item Number</b> ในระบบ เพื่อให้ Safety จัดทำป้าย NFPA 704 ต่อไป'; break;
+    case 'CLOSED': nextTitle = 'สรุปผล'; nextHtml = 'ขึ้นทะเบียนสารเคมีและออกป้าย NFPA 704 เรียบร้อยแล้ว'; break;
+    case 'REVISION': nextHtml = 'กรุณาเข้าสู่ระบบเพื่อแก้ไขข้อมูล/เอกสารตามหมายเหตุของ Safety แล้วส่งกลับ'; break;
+    case 'REJECT': nextTitle = 'สรุปผล'; nextHtml = 'คำขอนี้ไม่ได้รับการอนุมัติ ดูเหตุผลในหมายเหตุด้านล่าง'; break;
   }
-  const html = `<div style="font-family:Tahoma,sans-serif;line-height:1.6;">
-<h3>${escHtml(meta.subject.replace(/^\S+\s/, ''))} (${escHtml(p.requestId)})</h3>
-<p>เรียน ${meta.toSafety ? 'เจ้าหน้าที่ Safety' : 'คุณ ' + escHtml(p.requesterName)},</p>
-<p><strong>สถานะ:</strong> ${escHtml(meta.badge)}</p>
-<ul>
-<li><strong>สารเคมี:</strong> ${escHtml(p.chemicalName || '-')}</li>
-<li><strong>ผู้ขอ:</strong> ${escHtml(p.requesterName)}${p.department ? ' (' + escHtml(p.department) + ')' : ''}</li>
-<li><strong>ปริมาณที่ขอ:</strong> ${escHtml(p.quantityText)}</li>
-<li><strong>วัตถุประสงค์:</strong> ${escHtml(p.purpose)}</li>
-${p.reviewNote ? `<li><strong>หมายเหตุจาก Safety:</strong> ${escHtml(p.reviewNote)}</li>` : ''}
-</ul>
-${next}
-<p><a href="${escHtml(appUrl)}">เปิดระบบ</a></p></div>`;
+
+  const row = (label: string, value: string) =>
+    `<tr><td style="padding:9px 14px;width:150px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;color:#6B7280;font-size:13px;vertical-align:top;">${label}</td>` +
+    `<td style="padding:9px 14px;border-bottom:1px solid #E5E7EB;color:#111827;font-size:14px;">${value}</td></tr>`;
+
+  const photo = p.photoUrl
+    ? `<a href="${escHtml(p.photoUrl)}" style="color:${th.text};font-weight:bold;">เปิดดูรูปสารเคมี</a>`
+    : '<span style="color:#9CA3AF;">ไม่มีรูปแนบ</span>';
+  const infoRows =
+    row('สารเคมี', `<b>${escHtml(p.chemicalName || '-')}</b>`) +
+    row('รูปสารเคมี', photo) +
+    row('ผู้ขอ', `${escHtml(p.requesterName)}${p.department ? ` (${escHtml(p.department)})` : ''}`) +
+    row('ปริมาณที่ขอ', escHtml(p.quantityText)) +
+    row('วัตถุประสงค์', escHtml(p.purpose)) +
+    (p.itemNumber ? row('Item Number', `<b>${escHtml(p.itemNumber)}</b>${p.itemName ? ' — ' + escHtml(p.itemName) : ''}`) : '');
+
+  // ตารางเอกสารที่ต้องการ (เฉพาะสารเคมีใหม่ที่ไม่ใช่ General และเริ่มขอเอกสารแล้ว)
+  let docsSection = '';
+  const showDocs = p.requestType === 'NEW' && p.category && p.category !== 'GENERAL' && decision !== 'NEW_REQUEST';
+  if (showDocs) {
+    const req: string[] = p.requestedDocKeys || [];
+    const sub: string[] = p.submittedDocKeys || [];
+    const docRows: string[] = [];
+    let n = 0;
+    const addRow = (label: string, statusHtml: string) => {
+      n += 1;
+      docRows.push(`<tr><td style="padding:9px 14px;width:36px;border-bottom:1px solid #E5E7EB;color:#6B7280;font-size:13px;text-align:center;">${n}</td>` +
+        `<td style="padding:9px 14px;border-bottom:1px solid #E5E7EB;color:#111827;font-size:14px;">${escHtml(label)}</td>` +
+        `<td style="padding:9px 14px;width:140px;border-bottom:1px solid #E5E7EB;text-align:center;">${statusHtml}</td></tr>`);
+    };
+    for (const k of Object.keys(DOC_LABELS)) {
+      const label = DOC_LABELS[k];
+      if (!req.includes(k)) addRow(label, '<span style="color:#9CA3AF;">-</span>');
+      else if (sub.includes(k) && decision !== 'RETURN') addRow(label, chip('ส่งแล้ว', 'green'));
+      else addRow(label, chip('รอแผนกส่ง', 'orange'));
+    }
+    const sorDone = ['APPROVE_BEM', 'APPROVE', 'CLOSED'].includes(decision);
+    const sorWip = ['DOCS_SUBMITTED', 'SEND_BEM'].includes(decision);
+    addRow('สอ.1', sorDone ? chip('เสร็จแล้ว', 'green', p.sorUrl || undefined) : sorWip ? chip('กำลังทำ', 'blue') : chip('รอดำเนินการ', 'grey'));
+    addRow('ป้าย NFPA 704',
+      decision === 'CLOSED' ? chip('เสร็จแล้ว', 'green', p.nfpaUrl || undefined)
+      : decision === 'APPROVE_BEM' ? chip('รอ Item Number', 'orange')
+      : chip('รอดำเนินการ', 'grey'));
+    docsSection = `
+<tr><td style="padding:22px 28px 0 28px;${FONT}">
+  <div style="font-size:15px;font-weight:bold;color:#111827;margin-bottom:8px;">เอกสารที่ต้องการ</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E5E7EB;border-radius:8px;border-collapse:separate;overflow:hidden;">
+    <tr style="background:${th.soft};"><td style="padding:8px 14px;text-align:center;font-size:12px;color:${th.text};font-weight:bold;">#</td><td style="padding:8px 14px;font-size:12px;color:${th.text};font-weight:bold;">รายการ</td><td style="padding:8px 14px;text-align:center;font-size:12px;color:${th.text};font-weight:bold;">สถานะ</td></tr>
+    ${docRows.join('')}
+  </table>
+</td></tr>`;
+  }
+
+  const remark = p.reviewNote
+    ? `<tr><td style="padding:18px 28px 0 28px;${FONT}"><div style="border-left:4px solid ${th.main};background:${th.soft};padding:10px 14px;border-radius:4px;color:${th.text};font-size:14px;"><b>หมายเหตุจาก Safety:</b> ${escHtml(p.reviewNote)}</div></td></tr>`
+    : '';
+
+  const greet = meta.toSafety ? 'เรียน เจ้าหน้าที่ Safety' : `เรียน ${escHtml(p.requesterName)}`;
+  const html = `<div style="background:#F3F4F6;padding:24px 12px;${FONT}">
+<table role="presentation" align="center" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#FFFFFF;border-radius:10px;border-collapse:separate;overflow:hidden;border:1px solid #E5E7EB;">
+<tr><td style="background:${th.main};padding:22px 28px;color:${th.onMain};${FONT}">
+  <div style="font-size:12px;letter-spacing:.5px;opacity:.9;">ระบบลงทะเบียน-สั่งซื้อสารเคมี</div>
+  <div style="font-size:21px;font-weight:bold;margin-top:4px;">${escHtml(meta.title)}</div>
+  <div style="font-size:13px;margin-top:6px;opacity:.95;">เลขที่คำขอ ${escHtml(p.requestId)}</div>
+</td></tr>
+<tr><td style="background:${th.soft};padding:10px 28px;color:${th.text};font-size:14px;${FONT}"><b>สถานะ:</b> ${escHtml(meta.badge)}</td></tr>
+<tr><td style="padding:22px 28px 0 28px;color:#111827;font-size:14px;${FONT}">${greet}</td></tr>
+<tr><td style="padding:22px 28px 0 28px;${FONT}">
+  <div style="font-size:15px;font-weight:bold;color:#111827;margin-bottom:8px;">ข้อมูลคำขอ</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E5E7EB;border-radius:8px;border-collapse:separate;overflow:hidden;">${infoRows}</table>
+</td></tr>${docsSection}${remark}
+<tr><td style="padding:18px 28px 0 28px;${FONT}"><div style="font-size:15px;font-weight:bold;color:#111827;margin-bottom:6px;">${nextTitle}</div><div style="font-size:14px;line-height:1.6;color:#374151;">${nextHtml}</div></td></tr>
+<tr><td style="padding:22px 28px 26px 28px;${FONT}"><a href="${escHtml(appUrl)}" style="display:inline-block;background:${th.main};color:${th.onMain};text-decoration:none;font-weight:bold;font-size:14px;padding:11px 26px;border-radius:6px;">เปิดระบบ</a></td></tr>
+<tr><td style="background:#F9FAFB;padding:14px 28px;border-top:1px solid #E5E7EB;color:#9CA3AF;font-size:12px;${FONT}">อีเมลนี้ส่งอัตโนมัติจากระบบลงทะเบียน-สั่งซื้อสารเคมี กรุณาอย่าตอบกลับ</td></tr>
+</table></div>`;
+
   const safety = env.SAFETY_EMAIL || '';
   return {
     event: meta.event,
     notifyDept: !meta.toSafety,
     to: meta.toSafety ? safety : (p.to || ''),
     cc: meta.toSafety ? '' : safety,
-    subject: `${meta.subject} เลขคำขอ ${p.requestId}`,
+    subject: `${meta.subject} ${p.chemicalName ? p.chemicalName + ' — ' : ''}เลขคำขอ ${p.requestId}`,
     html
   };
 }
@@ -151,7 +263,8 @@ async function chemNameOf(env: Env, chemicalId: unknown): Promise<string> {
 async function safeEmail(env: Env, payload: Record<string, unknown>): Promise<string | null> {
   try {
     if (!env.FLOW_EMAIL_URL) throw new Error('ยังไม่ได้ตั้งค่า FLOW_EMAIL_URL');
-    const mail = renderEmail(env, payload);
+    const ctx = await loadEmailContext(env, payload.requestId);
+    const mail = renderEmail(env, { ...ctx, ...payload });
     const res = await fetch(env.FLOW_EMAIL_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
