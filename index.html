@@ -1342,7 +1342,7 @@
           <div class="form-group"><label for="dm_department">ฝ่าย / Department</label><input type="text" id="dm_department"></div>
           <div class="form-group"><label for="dm_company">บริษัท / Company</label><input type="text" id="dm_company"></div>
           <div class="form-group"><label for="dm_line">สาย / Line</label><input type="text" id="dm_line"></div>
-          <div class="form-group"><label for="dm_storage_area">พื้นที่จัดเก็บ <span class="req-star">*</span></label><input type="text" id="dm_storage_area" placeholder="เช่น ห้องเก็บสารเคมี อาคาร A"></div>
+          <div class="form-group"><label for="dm_storage_area">พื้นที่จัดเก็บ (Location) <span class="req-star">*</span></label><select id="dm_storage_area"></select></div>
         </div>
         <div id="dmL3Group" class="form-grid hidden">
           <div class="form-group"><label for="dm_license3_name">วัตถุอันตรายชนิดที่ 3 — ชื่อ</label><input type="text" id="dm_license3_name"></div>
@@ -2038,6 +2038,16 @@
     }
 
     // --- Requester: กรอกข้อมูลเพิ่ม + แนบเอกสารที่ Safety ขอ ---
+    // รายการ Location เก็บสารเคมี (ให้ผู้ขอเลือก)
+    const STORAGE_LOCATIONS = ['OGST', 'DGST', 'ODST', 'OOST'];
+    function fillStorageSelect(current) {
+      const sel = $('dm_storage_area');
+      const list = [...STORAGE_LOCATIONS];
+      if (current && !list.includes(current)) list.unshift(current); // ค่าเดิมที่เคยพิมพ์เอง (ก่อนมีรายการ) ยังคงเลือกได้
+      sel.innerHTML = '<option value="">— เลือก Location —</option>' + list.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('');
+      sel.value = current || '';
+    }
+
     const DM_FIELDS = ['name', 'position', 'emp_id', 'tel', 'section', 'division', 'department', 'company', 'line', 'storage_area',
       'license3_name', 'license3_percent', 'license3_docs', 'emergency_plan_ref', 'pha_no'];
 
@@ -2066,6 +2076,7 @@
 
         const prev = safeJsonParse(r.bem_form_json, {});
         DM_FIELDS.forEach(k => { $(`dm_${k}`).value = prev[k] || ''; });
+        fillStorageSelect(prev.storage_area || '');
         if (!prev.section) $('dm_section').value = r.department || '';
         if (!prev.name) $('dm_name').value = r.requester_name || '';
 
@@ -3448,7 +3459,7 @@
       const form = readBemForm();
       const needBem = dmBemRequired;
       if (needBem && !form.storage_area) {
-        dmFail('กรุณากรอก "พื้นที่จัดเก็บ" (ช่องที่มีเครื่องหมาย *) ในหัวข้อ 1 ก่อนกด Submit', 'warning', $('dm_storage_area'));
+        dmFail('กรุณาเลือก "พื้นที่จัดเก็บ (Location)" ในหัวข้อ 1 ก่อนกด Submit', 'warning', $('dm_storage_area'));
         return;
       }
       if (needBem && !form.position) {
