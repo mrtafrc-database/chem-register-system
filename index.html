@@ -3393,6 +3393,16 @@
     // Requester: docs modal
     $('closeDocsModalBtn').addEventListener('click', () => $('docsModal').classList.add('hidden'));
     $('dmPrintBtn').addEventListener('click', generateBemForm);
+    // แสดงข้อความเตือนในหน้าต่างส่งเอกสาร และเลื่อนให้เห็นทันที (เดิมข้อความอยู่ด้านบนสุดจึงมองไม่เห็นเมื่อกดปุ่ม Submit ที่ด้านล่าง)
+    function dmFail(msg, type, focusEl) {
+      showAlert($('dmAlert'), msg, type || 'warning');
+      const box = document.querySelector('#docsModal .modal-box');
+      if (box) box.scrollTop = 0;
+      $('docsModal').scrollTop = 0;
+      $('dmAlert').scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (focusEl) setTimeout(() => focusEl.focus({ preventScroll: true }), 300);
+    }
+
     $('docsForm').addEventListener('submit', async e => {
       e.preventDefault();
       const btn = $('dmSubmitBtn');
@@ -3402,8 +3412,7 @@
       for (const inp of inputs) {
         const f = inp.files[0];
         if (!f) {
-          showAlert($('dmAlert'), `กรุณาแนบ: ${DOC_LABELS[inp.dataset.docKey]}`, 'warning');
-          $('docsModal').scrollTop = 0;
+          dmFail(`กรุณาแนบ: ${DOC_LABELS[inp.dataset.docKey]}`, 'warning', inp);
           return;
         }
         picked.push({ key: inp.dataset.docKey, file: f });
@@ -3411,12 +3420,16 @@
       other.forEach(f => picked.push({ key: 'other', file: f }));
       const tooBig = picked.find(x => x.file.size > MAX_UPLOAD_BYTES);
       if (tooBig) {
-        showAlert($('dmAlert'), `ไฟล์ ${tooBig.file.name} มีขนาดเกิน 10 MB`, 'danger');
+        dmFail(`ไฟล์ ${tooBig.file.name} มีขนาดเกิน 10 MB`, 'danger');
         return;
       }
       const form = readBemForm();
-      if (!form.storage_area || (inputs.some(i => i.dataset.docKey === 'bem_form') && !form.position)) {
-        showAlert($('dmAlert'), 'กรุณากรอกข้อมูลฟอร์ม BEM ให้ครบ (ตำแหน่ง และ พื้นที่จัดเก็บ)', 'warning');
+      if (!form.storage_area) {
+        dmFail('กรุณากรอก "พื้นที่จัดเก็บ" (ช่องที่มีเครื่องหมาย *) ในหัวข้อ 1 ก่อนกด Submit', 'warning', $('dm_storage_area'));
+        return;
+      }
+      if (inputs.some(i => i.dataset.docKey === 'bem_form') && !form.position) {
+        dmFail('กรุณากรอก "ตำแหน่ง / Position" ในหัวข้อ 1 ก่อนกด Submit', 'warning', $('dm_position'));
         return;
       }
       hideAlert($('dmAlert'));
@@ -3435,8 +3448,7 @@
         await loadRequests();
         showAlert($('globalAlert'), 'ส่งเอกสารให้ Safety เรียบร้อยแล้ว — สถานะ: รอ Safety ตรวจสอบอีกครั้ง' + (res.email_warning ? ` (${res.email_warning})` : ''), res.email_warning ? 'warning' : 'success');
       } catch (err) {
-        showAlert($('dmAlert'), err.message, 'danger');
-        $('docsModal').scrollTop = 0;
+        dmFail(err.message, 'danger');
       } finally {
         btn.disabled = false;
         btn.textContent = 'Submit ส่งให้ Safety';
