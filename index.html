@@ -1321,6 +1321,7 @@
       <div id="dmAlert" class="alert hidden"></div>
       <form id="docsForm">
         <input type="hidden" id="dmRequestId">
+        <div id="dmBemSection">
         <h4 style="margin:12px 0 6px;">1. ข้อมูลเพิ่มเติมสำหรับแบบฟอร์ม BEM</h4>
         <div class="form-grid">
           <div class="form-group"><label for="dm_name">ชื่อ-สกุล / First Name-Last Name</label><input type="text" id="dm_name"></div>
@@ -1345,8 +1346,9 @@
         <div class="action-row" style="margin:8px 0 14px;">
           <button type="button" class="btn btn-primary btn-sm" id="dmPrintBtn">Generate &amp; ดาวน์โหลดแบบฟอร์ม BEM (.pdf)</button>
         </div>
+        </div>
 
-        <h4 style="margin:12px 0 6px;">2. แนบเอกสาร</h4>
+        <h4 style="margin:12px 0 6px;" id="dmFilesTitle">2. แนบเอกสาร</h4>
         <div id="dmFiles"></div>
         <div class="form-group">
           <label for="dm_file_other">เอกสารอื่นๆ ที่เกี่ยวข้อง (ไม่บังคับ เลือกได้หลายไฟล์)</label>
@@ -2061,6 +2063,10 @@
         $('dmEmergGroup').classList.toggle('hidden', !docs.includes('emergency_plan'));
         $('dmPhaGroup').classList.toggle('hidden', !docs.includes('pha'));
 
+        // กรอก/สร้างแบบฟอร์ม BEM เฉพาะเมื่อ Safety ขอแบบฟอร์ม BEM ในรอบนี้ (รอบถัดไปที่ขอแค่เอกสารอื่น ไม่ต้องทำ BEM ซ้ำ)
+        const needBem = docs.includes('bem_form');
+        $('dmBemSection').classList.toggle('hidden', !needBem);
+        $('dmFilesTitle').textContent = needBem ? '2. แนบเอกสาร' : 'แนบเอกสารที่ Safety ขอ';
         $('dmFiles').innerHTML = docs.map(k => `
           <div class="form-group">
             <label for="dm_file_${k}">${escapeHtml(DOC_LABELS[k] || k)} <span class="req-star">*</span></label>
@@ -3424,11 +3430,12 @@
         return;
       }
       const form = readBemForm();
-      if (!form.storage_area) {
+      const needBem = inputs.some(i => i.dataset.docKey === 'bem_form');
+      if (needBem && !form.storage_area) {
         dmFail('กรุณากรอก "พื้นที่จัดเก็บ" (ช่องที่มีเครื่องหมาย *) ในหัวข้อ 1 ก่อนกด Submit', 'warning', $('dm_storage_area'));
         return;
       }
-      if (inputs.some(i => i.dataset.docKey === 'bem_form') && !form.position) {
+      if (needBem && !form.position) {
         dmFail('กรุณากรอก "ตำแหน่ง / Position" ในหัวข้อ 1 ก่อนกด Submit', 'warning', $('dm_position'));
         return;
       }
