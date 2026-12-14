@@ -567,8 +567,8 @@ export default {
             if (!requestedDocs.length) return json({ error: 'กรุณาเลือกเอกสารที่ต้องการจากแผนกอย่างน้อย 1 รายการ' }, 400);
             nextStatus = 'REQUEST_DOCUMENTS';
           } else if (decision === 'REJECT') {
-            if (!note) return json({ error: 'กรุณาระบุเหตุผลที่ไม่อนุมัติ' }, 400);
-            nextStatus = 'REJECTED';
+            // สารเคมีใหม่ไม่อนุญาตให้ Reject (ปิดจบแล้วกู้คืนไม่ได้) — ให้ใช้ "ขอเอกสารเพิ่มจากแผนก" แทน
+            return json({ error: 'สารเคมีใหม่ไม่มีการ Reject กรุณาใช้ "ขอเอกสารเพิ่มจากแผนก" แทน' }, 400);
           } else {
             return json({ error: 'decision ไม่ถูกต้อง' }, 400);
           }
