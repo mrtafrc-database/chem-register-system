@@ -666,7 +666,10 @@ export default {
           return json({ error: `ยังไม่ได้แนบเอกสาร: ${missing.map(k => DOC_LABELS[k]).join(' / ')}` }, 400);
         }
         const form = body.bem_form && typeof body.bem_form === 'object' ? body.bem_form : {};
-        if (requestedDocs.includes('bem_form') && (!String(form.position || '').trim() || !String(form.storage_area || '').trim())) {
+        // รอบแรกบังคับกรอกข้อมูลฟอร์ม BEM; รอบถัดไป (เคยบันทึกไว้แล้ว) ไม่บังคับ
+        const prevBem: any = parseJson(reqRow.bem_form_json, {});
+        const hadBemData = !!(String(prevBem.position || '').trim() && String(prevBem.storage_area || '').trim());
+        if (requestedDocs.includes('bem_form') && !hadBemData && (!String(form.position || '').trim() || !String(form.storage_area || '').trim())) {
           return json({ error: 'กรุณากรอกข้อมูลแบบฟอร์ม BEM ให้ครบ (อย่างน้อย ตำแหน่ง และ พื้นที่จัดเก็บ)' }, 400);
         }
 
