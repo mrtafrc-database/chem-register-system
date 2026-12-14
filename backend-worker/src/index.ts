@@ -9,7 +9,7 @@ export interface Env {
   // อีเมล: ส่งผ่าน Power Automate (When an HTTP request is received) — ตั้งเป็น Secret ทั้งหมด
   FLOW_EMAIL_URL: string;     // HTTP POST URL ของ flow
   FLOW_SHARED_SECRET?: string; // ไม่บังคับ: ส่งไปใน body ให้ flow ตรวจ
-  SAFETY_EMAIL: string;       // อีเมล Safety (คั่นหลายคนด้วย ;)
+  SAFETY_EMAIL?: string;      // ไม่บังคับ: ถ้าไม่ตั้ง flow จะเป็นคนกำหนดผู้รับเอง
   APP_URL?: string;           // ลิงก์เข้าแอพ (ไม่บังคับ)
 }
 
@@ -152,7 +152,6 @@ async function safeEmail(env: Env, payload: Record<string, unknown>): Promise<st
   try {
     if (!env.FLOW_EMAIL_URL) throw new Error('ยังไม่ได้ตั้งค่า FLOW_EMAIL_URL');
     const mail = renderEmail(env, payload);
-    if (!mail.to) throw new Error('ไม่พบอีเมลผู้รับ');
     const res = await fetch(env.FLOW_EMAIL_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -162,6 +161,7 @@ async function safeEmail(env: Env, payload: Record<string, unknown>): Promise<st
         requestId: payload.requestId,
         requesterName: payload.requesterName,
         chemicalName: payload.chemicalName || '',
+        requesterEmail: String(payload.to || ''), // อีเมลผู้ยื่นคำขอ (ใช้ใน flow)
         department: normDept(payload.department) // Title ใน SharePoint List Sections
       })
     });
