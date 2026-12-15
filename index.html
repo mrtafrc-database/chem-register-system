@@ -702,7 +702,7 @@
     <nav class="nav-tabs" id="mainNav">
       <button type="button" class="nav-tab active" data-tab="requests">รายการคำขอทั้งหมด</button>
       <button type="button" class="nav-tab" data-tab="newChem">+ ยื่นขอสารเคมีใหม่</button>
-      <button type="button" class="nav-tab" data-tab="existingChem">สั่งซื้อสารเคมีเดิม</button>
+      <button type="button" class="nav-tab" data-tab="existingChem">ขอเพิ่มปริมาณ / พื้นที่จัดเก็บ (สารเดิม)</button>
       <button type="button" class="nav-tab hidden" id="navEditorTab" data-tab="editor">ตรวจเอกสาร สอ.1 / NFPA</button>
     </nav>
 
@@ -726,6 +726,7 @@
             <option value="">ทุกสถานะ</option>
             <option value="PENDING_SAFETY_STAGE1">รอ Safety ตรวจสอบ</option>
             <option value="REQUEST_DOCUMENTS">รอแผนกส่งเอกสารเพิ่ม (Request Documents)</option>
+            <option value="PENDING_STORE_CONFIRM">รอ Store ยืนยันปริมาณคงเหลือ</option>
             <option value="PENDING_SAFETY_REVIEW">รอ Safety ตรวจสอบอีกครั้ง</option>
             <option value="PENDING_BEM_APPROVAL">รออนุมัติจาก BEM</option>
             <option value="APPROVED_WAITING_MAXIMO">อนุมัติแล้ว — รอสั่งซื้อ/เลข Maximo</option>
@@ -835,52 +836,82 @@
       </div>
     </section>
 
-    <!-- TAB 3: EXISTING CHEMICAL ORDER -->
+    <!-- TAB 3: EXISTING CHEMICAL — ขอเพิ่มปริมาณสูงสุด / ขอเพิ่มพื้นที่จัดเก็บ -->
     <section id="tab-existingChem" class="hidden">
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">สั่งซื้อสารเคมีเดิมที่ขึ้นทะเบียนแล้ว</h2>
-            <p class="card-subtitle">เลือกจากทะเบียนสารเคมีที่ออกป้าย NFPA แล้ว เพื่อส่งให้ Safety อนุมัติการสั่งซื้อ</p>
+            <h2 class="card-title">ขอเพิ่มปริมาณสูงสุด (Max Order) / ขอเพิ่มพื้นที่จัดเก็บ — สารเคมีเดิม</h2>
+            <p class="card-subtitle">เลือกสารเคมีในความรับผิดชอบของแผนก → กรอกคำขอ → จัดทำแบบฟอร์ม BEM + เอกสารแนบ → Store ยืนยันปริมาณคงเหลือ → Safety ตรวจ → BEM อนุมัติ → สั่งซื้อได้ + Safety ทำป้าย NFPA</p>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" id="refreshChemsBtn">โหลดทะเบียนสารใหม่</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="refreshChemsBtn">โหลดรายการใหม่</button>
         </div>
 
         <div id="existingEmptyAlert" class="alert alert-info hidden">
-          ยังไม่มีสารเคมีที่มีสถานะ "ขึ้นทะเบียนแล้ว (REGISTERED)" ในระบบ กรุณายื่นขอสารใหม่และออกป้าย NFPA ให้ครบขั้นตอนก่อน
+          ไม่พบสารเคมีที่แผนกของคุณรับผิดชอบ (PG) ในทะเบียน กรุณาติดต่อ Safety
         </div>
-
         <div id="existingThresholdAlert" class="alert alert-danger hidden"></div>
 
         <form id="existingChemForm">
           <div class="form-grid">
             <div class="form-group">
-              <label for="exChemSelect">เลือกสารเคมีในทะเบียน <span class="req-star">*</span></label>
-              <select id="exChemSelect" required>
-                <option value="">-- เลือกสารเคมี --</option>
-              </select>
+              <label for="exChemSearch">ค้นหาสารเคมี (Item No. / ชื่อ)</label>
+              <input type="text" id="exChemSearch" placeholder="พิมพ์เพื่อกรองรายการ...">
             </div>
             <div class="form-group">
-              <label for="exRequestType">ประเภทการสั่งซื้อ <span class="req-star">*</span></label>
-              <select id="exRequestType" required>
-                <option value="EXISTING_QUOTA">ซื้อทดแทนในโควตา / พื้นที่จัดเก็บเดิม</option>
-                <option value="EXISTING_INCREASE">ขอเพิ่มปริมาณสูงสุด (Maximum Order) / เพิ่มพื้นที่จัดเก็บใหม่</option>
-              </select>
+              <label for="exChemSelect">เลือกสารเคมี <span class="req-star">*</span></label>
+              <select id="exChemSelect" required><option value="">-- เลือกสารเคมี --</option></select>
             </div>
             <div class="form-group">
-              <label for="exOrderQty">จำนวนที่ขอสั่งซื้อ <span class="req-star">*</span></label>
-              <input type="number" id="exOrderQty" step="any" min="1" required placeholder="ระบุจำนวน">
+              <label for="exChangeType">ประเภทคำขอ <span class="req-star">*</span></label>
+              <select id="exChangeType" required>
+                <option value="INCREASE">ขอเพิ่มปริมาณสูงสุด (Max Order)</option>
+                <option value="ADD_AREA">ขอเพิ่มพื้นที่จัดเก็บ (Location ใหม่)</option>
+              </select>
             </div>
           </div>
 
           <div id="exChemInfoBox" class="alert alert-info hidden" style="flex-direction:column;gap:4px;"></div>
 
-          <div class="form-group">
-            <label for="exPurpose">วัตถุประสงค์การสั่งซื้อ <span class="req-star">*</span></label>
-            <textarea id="exPurpose" required placeholder="ระบุงานหรือพื้นที่ที่นำสารเคมีไปใช้"></textarea>
+          <div class="form-grid">
+            <div class="form-group" id="exNewMaxGroup">
+              <label for="exNewMax">Max Order ใหม่ <span class="req-star">*</span></label>
+              <input type="number" id="exNewMax" step="any" min="0" placeholder="ต้องมากกว่าค่าเดิม">
+            </div>
+            <div class="form-group">
+              <label for="exContainerSize">ขนาดบรรจุต่อหน่วย (L/kg ต่อ 1 หน่วย) <span class="req-star">*</span></label>
+              <input type="number" id="exContainerSize" step="any" min="0" required placeholder="เช่น 5">
+            </div>
+            <div class="form-group">
+              <label for="exLocation">Location จัดเก็บ <span class="req-star">*</span></label>
+              <select id="exLocation" required></select>
+            </div>
           </div>
 
-          <button type="submit" class="btn btn-primary" id="exSubmitBtn">ส่งคำขอสั่งซื้อสารเคมีเดิม</button>
+          <div class="form-group">
+            <label for="exPurpose">วัตถุประสงค์ <span class="req-star">*</span></label>
+            <textarea id="exPurpose" required placeholder="ระบุเหตุผล/งานที่ต้องการเพิ่มปริมาณหรือพื้นที่จัดเก็บ"></textarea>
+          </div>
+
+          <div class="form-group" id="exSdsGroup">
+            <label for="exSdsFile">ไฟล์ SDS (.pdf) <span class="req-star hidden" id="exSdsStar">*</span></label>
+            <input type="file" id="exSdsFile" accept="application/pdf">
+            <div class="help-text" id="exSdsHelp"></div>
+          </div>
+
+          <div class="form-group">
+            <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;cursor:pointer;">
+              <input type="checkbox" id="exNeedsPha" style="width:auto;margin-top:3px;">
+              <span>ต้องแนบเอกสาร PHA (บังคับอัตโนมัติเมื่อปริมาณเกินเกณฑ์ BEM)</span>
+            </label>
+            <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;cursor:pointer;margin-top:6px;">
+              <input type="checkbox" id="exHasEmerg" style="width:auto;margin-top:3px;">
+              <span>มีแผนฉุกเฉินกรณีสารเคมีหกรั่วไหล/ไฟไหม้ (ต้องแนบ) — ไม่ติ๊กหากไม่มี</span>
+            </label>
+          </div>
+
+          <div class="help-text" style="margin-bottom:10px;">หลังกดส่ง ระบบจะเปิดหน้าต่างให้กรอกข้อมูล Generate แบบฟอร์ม BEM (FAZ-BEM-00000-Z9002-A) และแนบเอกสารต่อทันที</div>
+          <button type="submit" class="btn btn-primary" id="exSubmitBtn">ส่งคำขอ</button>
         </form>
       </div>
     </section>
@@ -1395,6 +1426,36 @@
     </div>
   </div>
 
+  <!-- STORE CONFIRM MODAL -->
+  <div id="storeModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:520px;">
+      <h3 style="margin:0 0 6px;">ยืนยันปริมาณคงเหลือ (Store)</h3>
+      <div id="storeModalInfo" class="help-text" style="margin-bottom:10px;"></div>
+      <div id="storeAlert" class="alert hidden"></div>
+      <form id="storeForm">
+        <input type="hidden" id="stRequestId">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="stQty">ปริมาณคงเหลือ <span class="req-star">*</span></label>
+            <input type="number" id="stQty" step="any" min="0" required>
+          </div>
+          <div class="form-group">
+            <label for="stUnit">หน่วย</label>
+            <input type="text" id="stUnit" maxlength="20">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="stNote">หมายเหตุ (ถ้ามี)</label>
+          <textarea id="stNote"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="closeStoreModalBtn">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary" id="saveStoreBtn">ยืนยัน — ส่งต่อ Safety</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- REQUEST DETAIL MODAL (For Requester / View-Only) -->
   <div id="detailModal" class="modal-backdrop hidden">
     <div class="modal-box" style="max-width:620px;">
@@ -1427,6 +1488,7 @@
     const STATUS_MAP = {
       PENDING_SAFETY_STAGE1: { text: 'รอ Safety ตรวจสอบ', cls: 'badge-pending' },
       REQUEST_DOCUMENTS: { text: 'Request Documents — รอแผนกส่งเอกสาร', cls: 'badge-revision' },
+      PENDING_STORE_CONFIRM: { text: 'รอ Store ยืนยันปริมาณคงเหลือ', cls: 'badge-pending' },
       PENDING_SAFETY_REVIEW: { text: 'รอ Safety ตรวจสอบอีกครั้ง', cls: 'badge-pending' },
       PENDING_BEM_APPROVAL: { text: 'รออนุมัติจาก BEM', cls: 'badge-maximo' },
       REVISION_REQUIRED: { text: 'ตีกลับแก้ไข', cls: 'badge-revision' },
@@ -1840,8 +1902,11 @@
       $('userNameLabel').textContent = currentUser.name;
       $('userDeptLabel').textContent = `(${currentUser.department})`;
       const roleBadge = $('userRoleBadge');
-      roleBadge.textContent = currentUser.role === 'safety' ? 'SAFETY (EHS)' : 'REQUESTER';
+      roleBadge.textContent = currentUser.role === 'safety' ? 'SAFETY (EHS)' : currentUser.role === 'store' ? 'STORE' : 'REQUESTER';
       roleBadge.className = `role-tag ${currentUser.role === 'safety' ? 'role-safety' : 'role-requester'}`;
+      const isStore = currentUser.role === 'store';
+      document.querySelector('.nav-tab[data-tab="newChem"]').classList.toggle('hidden', isStore);
+      document.querySelector('.nav-tab[data-tab="existingChem"]').classList.toggle('hidden', isStore);
       $('navEditorTab').classList.add('hidden');
       switchTab('requests');
     }
@@ -1862,6 +1927,15 @@
       badge.textContent = 'รอเชื่อมต่อบน GitHub Pages (CORS)';
       badge.className = 'badge badge-pending';
     }
+
+    function requestTypeLabel(t) {
+      return t === 'NEW' ? 'สารใหม่'
+        : t === 'EXISTING_INCREASE' ? 'สารเดิม (ขอเพิ่มปริมาณ)'
+        : t === 'EXISTING_AREA' ? 'สารเดิม (ขอเพิ่มพื้นที่จัดเก็บ)' : 'สารเดิม (ในโควตา)';
+    }
+    // คำขอที่ใช้ขั้นตอน BEM (สารใหม่ + ขอเพิ่มปริมาณ/พื้นที่)
+    function isBemFlow(r) { return !!r && (r.request_type === 'NEW' || r.request_type === 'EXISTING_INCREASE' || r.request_type === 'EXISTING_AREA'); }
+    function isExistingFlowReq(r) { return !!r && (r.request_type === 'EXISTING_INCREASE' || r.request_type === 'EXISTING_AREA'); }
 
     // --- Load Requests ---
     async function loadRequests() {
@@ -1906,9 +1980,7 @@
 
       tbody.innerHTML = filtered.map(r => {
         const st = STATUS_MAP[r.status] || { text: r.status, cls: 'badge-cat' };
-        const reqTypeTxt = r.request_type === 'NEW'
-          ? 'สารใหม่'
-          : r.request_type === 'EXISTING_INCREASE' ? 'สารเดิม (เพิ่มปริมาณ)' : 'สารเดิม (ในโควตา)';
+        const reqTypeTxt = requestTypeLabel(r.request_type);
         const catTxt = CATEGORY_LABELS[r.category] || r.category;
         const catCls = r.category === 'FLAMMABLE' ? 'badge-flam' : 'badge-cat';
         const maximoInfo = r.item_number
@@ -1917,7 +1989,12 @@
         const warnIcon = r.exceeds_threshold ? '<span style="color:var(--danger);font-weight:700;" title="เกินเกณฑ์จัดเก็บ (ต้องใช้ DG Store + PHA)"> ⚠ เกินเกณฑ์</span>' : '';
 
         let actions = '';
-        if (currentUser.role === 'safety') {
+        if (currentUser.role === 'store') {
+          if (r.status === 'PENDING_STORE_CONFIRM') {
+            actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openStoreModal('${escapeHtml(r.id)}')">ยืนยันปริมาณคงเหลือ</button> `;
+          }
+          actions += `<button type="button" class="btn btn-secondary btn-sm" onclick="openDetailModal('${escapeHtml(r.id)}')">ดูรายละเอียด</button>`;
+        } else if (currentUser.role === 'safety') {
           if (r.status === 'PENDING_SAFETY_STAGE1') {
             actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', 1)">ตรวจสอบคำขอ</button> `;
           } else if (r.status === 'PENDING_SAFETY_REVIEW') {
@@ -1927,7 +2004,7 @@
           } else if (r.status === 'WAITING_SAFETY_NFPA') {
             actions += `<button type="button" class="btn btn-primary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', 2)">สร้างป้าย NFPA</button> `;
           } else {
-            actions += `<button type="button" class="btn btn-secondary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', ${r.item_number ? 2 : 1})">เปิดเอกสาร</button> `;
+            actions += `<button type="button" class="btn btn-secondary btn-sm" onclick="openEditor('${escapeHtml(r.id)}', ${r.item_number && ['WAITING_SAFETY_NFPA','COMPLETED'].includes(r.status) ? 2 : 1})">เปิดเอกสาร</button> `;
           }
         } else {
           if (r.status === 'REQUEST_DOCUMENTS') {
@@ -1958,25 +2035,37 @@
       }).join('');
     }
 
-    // --- Load Registered Chemicals ---
+    // --- Load Registered Chemicals (เฉพาะสารที่แผนกรับผิดชอบ — กรองที่ Worker ตาม PG) ---
+    function fillLocationSelect(sel, current) {
+      sel.innerHTML = '<option value="">— เลือก Location —</option>' + STORAGE_LOCATIONS.map(l => `<option value="${l}">${l}</option>`).join('');
+      sel.value = current || '';
+    }
+    function renderChemOptions() {
+      const sel = $('exChemSelect');
+      const q = ($('exChemSearch').value || '').trim().toLowerCase();
+      const keep = sel.value;
+      const list = registeredChemicals.filter(c => !q || `${c.item_number} ${c.chemical_name} ${c.item_name}`.toLowerCase().includes(q));
+      sel.innerHTML = '<option value="">-- เลือกสารเคมี --</option>' + list.map(c =>
+        `<option value="${c.id}">[${escapeHtml(c.item_number || '-')}] ${escapeHtml(c.chemical_name)}</option>`).join('');
+      if (keep && list.some(c => String(c.id) === keep)) sel.value = keep;
+    }
     async function loadChemicals() {
       const sel = $('exChemSelect');
       sel.innerHTML = '<option value="">กำลังโหลด...</option>';
+      fillLocationSelect($('exLocation'), $('exLocation').value);
       try {
         const data = await apiFetch('/api/chemicals');
         registeredChemicals = data.chemicals || [];
         if (!registeredChemicals.length) {
-          sel.innerHTML = '<option value="">-- ยังไม่มีสารเคมีในทะเบียน --</option>';
+          sel.innerHTML = '<option value="">-- ไม่พบสารเคมีของแผนก --</option>';
           $('existingEmptyAlert').classList.remove('hidden');
           $('exSubmitBtn').disabled = true;
           return;
         }
         $('existingEmptyAlert').classList.add('hidden');
         $('exSubmitBtn').disabled = false;
-        sel.innerHTML = '<option value="">-- เลือกสารเคมีที่ขึ้นทะเบียนแล้ว --</option>' +
-          registeredChemicals.map(c =>
-            `<option value="${c.id}">[${escapeHtml(c.item_number || '-')}] ${escapeHtml(c.chemical_name)} (${escapeHtml(c.item_name || '-')})</option>`
-          ).join('');
+        renderChemOptions();
+        updateExistingChemInfo();
       } catch (err) {
         sel.innerHTML = '<option value="">โหลดข้อมูลไม่สำเร็จ</option>';
         showAlert($('globalAlert'), err.message, 'danger');
@@ -1987,31 +2076,39 @@
       const id = Number($('exChemSelect').value);
       const chem = registeredChemicals.find(c => c.id === id);
       const box = $('exChemInfoBox');
+      const isInc = $('exChangeType').value === 'INCREASE';
+      $('exNewMaxGroup').classList.toggle('hidden', !isInc);
+      $('exNewMax').required = isInc;
       if (!chem) {
         box.classList.add('hidden');
-        $('existingThresholdAlert').classList.add('hidden');
+        hideAlert($('existingThresholdAlert'));
         return;
       }
+      const locs = safeJsonParse(chem.locations_json, []);
       box.innerHTML = `
-        <div><strong>Item Number:</strong> ${escapeHtml(chem.item_number || '-')} | <strong>Item Name:</strong> ${escapeHtml(chem.item_name || '-')}</div>
-        <div><strong>กลุ่มสาร:</strong> ${escapeHtml(CATEGORY_LABELS[chem.category] || chem.category)} | <strong>ขนาดบรรจุเดิม:</strong> ${chem.container_size} ${escapeHtml(chem.unit)} (โควตาสูงสุดเดิม: ${chem.max_order})</div>
-        <div>
-          ${chem.sds_file_url ? `<a href="${escapeHtml(chem.sds_file_url)}" target="_blank" rel="noopener">เปิดไฟล์ SDS</a>` : ''}
-          ${chem.nfpa_pdf_url ? ` | <a href="${escapeHtml(chem.nfpa_pdf_url)}" target="_blank" rel="noopener">เปิดป้าย NFPA</a>` : ''}
-        </div>
-      `;
+        <div><strong>Item No.:</strong> ${escapeHtml(chem.item_number || '-')} | <strong>รายการ:</strong> ${escapeHtml(chem.chemical_name)}</div>
+        <div><strong>Max Level ปัจจุบัน:</strong> ${chem.max_order || 0} ${escapeHtml(chem.unit || '')} | <strong>Location ที่มีอยู่:</strong> ${locs.length ? escapeHtml(locs.join(', ')) : '-'} | <strong>BEM SDS No.:</strong> ${escapeHtml(chem.bem_sds_no || '-')}</div>
+        <div>${chem.dangerous === 'Yes' ? '<b>สารอันตราย</b> (Safety จะยืนยันประเภทที่ขั้นตรวจสอบ)' : 'สารทั่วไป'}${chem.sds_file_url ? ` | <a href="${escapeHtml(chem.sds_file_url)}" target="_blank" rel="noopener">เปิดไฟล์ SDS</a>` : ''}${chem.nfpa_pdf_url ? ` | <a href="${escapeHtml(chem.nfpa_pdf_url)}" target="_blank" rel="noopener">เปิดป้าย NFPA เดิม</a>` : ''}</div>`;
       box.classList.remove('hidden');
+      if (chem.container_size > 0 && !$('exContainerSize').value) $('exContainerSize').value = chem.container_size;
+      const needSds = !chem.sds_file_url;
+      $('exSdsStar').classList.toggle('hidden', !needSds);
+      $('exSdsHelp').textContent = needSds ? 'สารเคมีนี้ยังไม่มีไฟล์ SDS ในระบบ — ต้องแนบ' : 'มีไฟล์ SDS ในระบบแล้ว (แนบใหม่ได้ถ้ามีฉบับล่าสุด)';
 
-      const qty = Number($('exOrderQty').value || 0);
-      if (qty > 0) {
-        const th = evaluateThresholdClient(chem.category, chem.container_size, qty);
+      const maxVal = isInc ? Number($('exNewMax').value || 0) : Number(chem.max_order || 0);
+      const cs = Number($('exContainerSize').value || 0);
+      if (maxVal > 0 && cs > 0) {
+        const th = evaluateThresholdClient(chem.category, cs, maxVal);
         if (th.exceeds) {
           showAlert($('existingThresholdAlert'), th.warning, 'danger');
+          $('exNeedsPha').checked = true;
         } else {
           hideAlert($('existingThresholdAlert'));
         }
+        $('exNeedsPha').disabled = th.exceeds;
       } else {
         hideAlert($('existingThresholdAlert'));
+        $('exNeedsPha').disabled = false;
       }
     }
 
@@ -2069,14 +2166,14 @@
         const docs = safeJsonParse(r.requested_docs_json, []);
         $('dmRequestId').value = r.id;
         $('docsModalNotice').innerHTML = `
-          <div><strong>${escapeHtml(r.chemical_name)}</strong> — Safety ขอเอกสารจากแผนกดังนี้</div>
+          <div><strong>${escapeHtml(r.chemical_name)}</strong> — ${isExistingFlowReq(r) ? requestTypeLabel(r.request_type) + ': ต้องจัดทำเอกสารดังนี้' : 'Safety ขอเอกสารจากแผนกดังนี้'}</div>
           <ol style="margin:0;padding-left:20px;">${docs.map(k => `<li>${escapeHtml(DOC_LABELS[k] || k)}</li>`).join('')}</ol>
           ${r.review_note ? `<div><strong>Remark จาก Safety:</strong> ${escapeHtml(r.review_note)}</div>` : ''}
           <div class="help-text">ขั้นตอน: กรอกข้อมูล → กด Generate แบบฟอร์ม BEM (.pdf) → พิมพ์และเซ็นชื่อ → สแกน/ถ่ายภาพ → แนบกลับพร้อมเอกสารอื่น → Submit</div>`;
 
         const prev = safeJsonParse(r.bem_form_json, {});
         DM_FIELDS.forEach(k => { $(`dm_${k}`).value = prev[k] || ''; });
-        fillStorageSelect(prev.storage_area || '');
+        fillStorageSelect(prev.storage_area || r.location || '');
         if (!prev.section) $('dm_section').value = r.department || '';
         if (!prev.name) $('dm_name').value = r.requester_name || '';
 
@@ -2313,8 +2410,8 @@
 
     function stage1Mode() {
       if (!activeRequest) return 'readonly';
-      if (activeRequest.request_type !== 'NEW') return activeRequest.status === 'PENDING_SAFETY_STAGE1' ? 'existing' : 'readonly';
-      if (activeRequest.status === 'PENDING_SAFETY_STAGE1') return 'review';
+      if (!isBemFlow(activeRequest)) return activeRequest.status === 'PENDING_SAFETY_STAGE1' ? 'existing' : 'readonly';
+      if (activeRequest.status === 'PENDING_SAFETY_STAGE1') return isExistingFlowReq(activeRequest) ? 'readonly' : 'review';
       if (activeRequest.status === 'PENDING_SAFETY_REVIEW') return 'recheck';
       if (activeRequest.status === 'PENDING_BEM_APPROVAL') return 'bem';
       return 'readonly';
@@ -2331,19 +2428,32 @@
     // ปรับหน้าตรวจสอบของ Safety ตามประเภทสาร + สถานะ (review / bem / existing / readonly)
     function refreshStage1UI() {
       const mode = stage1Mode();
+      const isFlow = isBemFlow(activeRequest);
+      const isExistingReq = isExistingFlowReq(activeRequest);
       const isNew = !!activeRequest && activeRequest.request_type === 'NEW';
-      const cat = isNew ? $('s1Category').value : (activeRequest ? activeRequest.category : '');
-      const isGeneral = cat === 'GENERAL';
+      const cat = isFlow ? $('s1Category').value : (activeRequest ? activeRequest.category : '');
+      const isGeneral = cat === 'GENERAL' && !isExistingReq; // สารเดิมต้องผ่าน BEM ทุกครั้ง
       const actionable = mode !== 'readonly';
 
       $('s1Category').disabled = !(mode === 'review' || mode === 'recheck' || mode === 'bem');
       $('s1BemSdsNo').closest('.form-group').classList.toggle('hidden', !(mode === 'bem' || mode === 'readonly'));
       $('s1GeneralNotice').classList.toggle('hidden', !(isNew && isGeneral && actionable));
       $('s1SorOr1Block').classList.toggle('hidden', !(isNew && !isGeneral && (mode === 'recheck' || mode === 'bem' || mode === 'readonly')));
-      $('s1DocsBlock').classList.toggle('hidden', !(isNew && !isGeneral && (mode === 'review' || mode === 'recheck' || mode === 'bem')));
+      $('s1DocsBlock').classList.toggle('hidden', !(isFlow && !isGeneral && (mode === 'review' || mode === 'recheck' || mode === 'bem')));
 
       const hint = $('s1ReviewHint');
-      if (isNew && !isGeneral && mode === 'review') {
+      if (isExistingReq && (mode === 'recheck' || mode === 'bem') && Number(activeRequest.category_confirmed) === 0) {
+        hint.innerHTML = '<b>สารนี้ยังไม่เคยยืนยันประเภท</b> — กรุณาเลือกประเภทสารเคมี (1–4) ด้านบนก่อนดำเนินการ<br>' + (mode === 'recheck'
+          ? 'Store ยืนยันปริมาณคงเหลือแล้ว: ตรวจเอกสาร → ครบกด <b>รอ BEM อนุมัติ</b> / ไม่ครบติ๊กเอกสารแล้วกด <b>ขอเอกสารเพิ่มจากแผนก</b>'
+          : 'BEM อนุมัติ → กด <b>Approve</b> / ไม่ผ่านกด <b>ขอเอกสารเพิ่มจากแผนก</b>');
+        hint.classList.remove('hidden');
+      } else if (isExistingReq && mode === 'recheck') {
+        hint.innerHTML = 'Store ยืนยันปริมาณคงเหลือแล้ว: ตรวจเอกสารที่แผนกแนบ<br>• เอกสาร<b>ครบ</b> → กด <b>รอ BEM อนุมัติ</b><br>• เอกสาร<b>ไม่ครบ</b> → ติ๊กเอกสารที่ขาด ใส่ Remark แล้วกด <b>ขอเอกสารเพิ่มจากแผนก</b>' + (activeRequest.exceeds_threshold ? '<br><b>ปริมาณเกินเกณฑ์ BEM — ต้องมี PHA</b>' : '');
+        hint.classList.remove('hidden');
+      } else if (isExistingReq && mode === 'bem') {
+        hint.innerHTML = 'ส่งให้ BEM แล้ว<br>• BEM <b>อนุมัติ</b> → กด <b>Approve</b> แผนกสั่งซื้อได้ทันที และสถานะเปลี่ยนเป็นรอ Safety ทำป้าย NFPA<br>• BEM ขอแก้ไข → ติ๊กเอกสารแล้วกด <b>ขอเอกสารเพิ่มจากแผนก</b>';
+        hint.classList.remove('hidden');
+      } else if (isNew && !isGeneral && mode === 'review') {
         let t = 'สารเคมีอันตราย: ติ๊กเลือกเอกสารที่ต้องการจากแผนก ใส่ Remark แล้วกด <b>Submit</b> ส่งกลับไปที่แผนก (สถานะจะเปลี่ยนเป็น Request Documents)';
         if (activeRequest.exceeds_threshold) t += '<br><b>ปริมาณจัดเก็บเกินเกณฑ์ BEM</b> — แนะนำให้ขอเอกสาร PHA ให้ EMT ทบทวนร่วมด้วย';
         hint.innerHTML = t;
@@ -2360,7 +2470,7 @@
 
       // ปุ่มตัดสินใจ
       const show = {
-        approve: false, ret: false, revision: false, sendBem: false, reject: actionable && !isNew // สารเคมีใหม่ไม่มีปุ่ม Reject (ใช้ขอเอกสารเพิ่มแทน)
+        approve: false, ret: false, revision: false, sendBem: false, reject: actionable && !isFlow // สารเคมีใหม่/สารเดิมที่ใช้ BEM ไม่มีปุ่ม Reject (ใช้ขอเอกสารเพิ่มแทน)
       };
       if (mode === 'review') { show.approve = isGeneral; show.ret = !isGeneral; }
       if (mode === 'recheck') { show.sendBem = !isGeneral; show.ret = !isGeneral; show.approve = isGeneral; }
@@ -2399,7 +2509,7 @@
       $('editorSubtitle').textContent = `ผู้ขอ: ${r.requester_name} (${r.department}) | สถานะปัจจุบัน: ${st.text}`;
 
       $('editorMetaBox').innerHTML = `
-        <div><strong>ประเภทคำขอ:</strong> ${r.request_type} | <strong>ปริมาณรวม:</strong> ${r.max_order} × ${r.container_size} ${escapeHtml(r.unit)} = <strong>${r.total_quantity} ${escapeHtml(r.unit)}</strong> | <strong>วัตถุประสงค์:</strong> ${escapeHtml(r.purpose)}</div>
+        <div><strong>ประเภทคำขอ:</strong> ${requestTypeLabel(r.request_type)}${isExistingFlowReq(r) ? ` | <strong>Max Order:</strong> ${r.old_max_order ?? '-'} → ${r.max_order} | <strong>Location:</strong> ${escapeHtml(r.location || '-')}` : ''} | <strong>ปริมาณรวม:</strong> ${r.max_order} × ${r.container_size} ${escapeHtml(r.unit)} = <strong>${r.total_quantity} ${escapeHtml(r.unit)}</strong> | <strong>วัตถุประสงค์:</strong> ${escapeHtml(r.purpose)}</div>
         <div>
           <strong>เอกสารต้นทาง:</strong>
           ${r.sds_file_url ? `<a href="${escapeHtml(r.sds_file_url)}" target="_blank" rel="noopener">เปิด SDS (.pdf)</a>` : 'ไม่มี SDS'}
@@ -2408,6 +2518,7 @@
           ${r.sor_or_1_doc_url ? ` | <a href="${escapeHtml(r.sor_or_1_doc_url)}" target="_blank" rel="noopener">สอ.1 เดิม</a>` : ''}
           ${r.nfpa_pdf_url ? ` | <a href="${escapeHtml(r.nfpa_pdf_url)}" target="_blank" rel="noopener">NFPA เดิม</a>` : ''}
         </div>
+        ${isExistingFlowReq(r) && r.store_confirmed_at ? `<div><strong>Store ยืนยันปริมาณคงเหลือ:</strong> ${r.store_remaining_qty} ${escapeHtml(r.store_remaining_unit || '')} (โดย ${escapeHtml(r.store_confirmed_by || '-')})${r.store_note ? ' — ' + escapeHtml(r.store_note) : ''}</div>` : ''}
       `;
 
       if (r.exceeds_threshold && r.threshold_warning) {
@@ -2417,7 +2528,7 @@
       }
 
       // Stage 1 populate
-      const isNew = r.request_type === 'NEW';
+      const isNew = isBemFlow(r);
       $('s1ExistingNotice').classList.toggle('hidden', isNew || r.status !== 'PENDING_SAFETY_STAGE1');
       $('s1NewChemBlock').classList.toggle('hidden', !isNew);
       $('s1Category').value = r.category || 'HAZARDOUS_CHEMICAL';
@@ -3158,8 +3269,11 @@
 
     // Existing Chemical form
     $('refreshChemsBtn').addEventListener('click', loadChemicals);
-    $('exChemSelect').addEventListener('change', updateExistingChemInfo);
-    $('exOrderQty').addEventListener('input', updateExistingChemInfo);
+    $('exChemSelect').addEventListener('change', () => { $('exContainerSize').value = ''; updateExistingChemInfo(); });
+    $('exChemSearch').addEventListener('input', renderChemOptions);
+    $('exChangeType').addEventListener('change', updateExistingChemInfo);
+    $('exNewMax').addEventListener('input', updateExistingChemInfo);
+    $('exContainerSize').addEventListener('input', updateExistingChemInfo);
 
     $('existingChemForm').addEventListener('submit', async e => {
       e.preventDefault();
@@ -3168,25 +3282,36 @@
       btn.disabled = true;
       btn.textContent = 'กำลังส่งคำขอ...';
       try {
+        const chem = registeredChemicals.find(c => c.id === Number($('exChemSelect').value));
+        const sdsFile = $('exSdsFile').files[0];
+        if (chem && !chem.sds_file_url && !sdsFile) throw new Error('กรุณาแนบไฟล์ SDS (สารเคมีนี้ยังไม่มี SDS ในระบบ)');
+        if (sdsFile && sdsFile.size > MAX_UPLOAD_BYTES) throw new Error('ไฟล์ SDS ใหญ่เกิน 10 MB');
         const res = await apiFetch('/api/requests/existing', {
           method: 'POST',
           body: JSON.stringify({
             chemical_id: Number($('exChemSelect').value),
-            request_type: $('exRequestType').value,
-            order_qty: Number($('exOrderQty').value),
-            purpose: $('exPurpose').value.trim()
+            change_type: $('exChangeType').value,
+            new_max_order: Number($('exNewMax').value || 0),
+            container_size: Number($('exContainerSize').value),
+            location: $('exLocation').value,
+            purpose: $('exPurpose').value.trim(),
+            needs_pha: $('exNeedsPha').checked,
+            has_emergency_plan: $('exHasEmerg').checked,
+            sds_base64: sdsFile ? await fileToBase64(sdsFile) : null,
+            sds_filename: sdsFile ? sdsFile.name : null
           })
         });
         $('existingChemForm').reset();
         $('exChemInfoBox').classList.add('hidden');
         hideAlert($('existingThresholdAlert'));
         switchTab('requests');
-        showAlert($('globalAlert'), `ส่งคำขอสั่งซื้อสารเคมีเดิมสำเร็จ! เลขที่คำขอ: ${res.requestId}`, 'success');
+        showAlert($('globalAlert'), `สร้างคำขอแล้ว เลขที่ ${res.requestId} — กรุณากรอกข้อมูลและแนบเอกสารในหน้าต่างถัดไป`, 'success');
+        openDocsModal(res.requestId);
       } catch (err) {
         showAlert($('globalAlert'), err.message, 'danger');
       } finally {
         btn.disabled = false;
-        btn.textContent = 'ส่งคำขอสั่งซื้อสารเคมีเดิม';
+        btn.textContent = 'ส่งคำขอ';
       }
     });
 
@@ -3361,7 +3486,7 @@
       if (mode === 'readonly') return;
       const isNew = activeRequest.request_type === 'NEW';
       const note = $('s1ReviewNote').value.trim();
-      const category = isNew ? $('s1Category').value : activeRequest.category;
+      const category = isBemFlow(activeRequest) ? $('s1Category').value : activeRequest.category;
 
       if ((decision === 'REVISION' || decision === 'REJECT') && !note) {
         showAlert($('globalAlert'), 'กรุณาระบุหมายเหตุ / เหตุผล ก่อนกดส่งกลับแก้ไขหรือไม่อนุมัติ', 'warning');
@@ -3422,6 +3547,35 @@
 
     $('btnReturnStage1').addEventListener('click', () => submitStage1Decision('RETURN'));
     $('btnSendBemStage1').addEventListener('click', () => submitStage1Decision('SEND_BEM'));
+
+    // Store: ยืนยันปริมาณคงเหลือ
+    window.openStoreModal = async function(reqId) {
+      hideAlert($('storeAlert'));
+      $('stRequestId').value = reqId;
+      $('stQty').value = ''; $('stNote').value = ''; $('stUnit').value = '';
+      $('storeModalInfo').textContent = 'กำลังโหลด...';
+      $('storeModal').classList.remove('hidden');
+      try {
+        const { request: r } = await apiFetch(`/api/requests/${encodeURIComponent(reqId)}`);
+        $('stUnit').value = r.unit || '';
+        $('storeModalInfo').innerHTML = `<b>${escapeHtml(r.chemical_name)}</b> (${escapeHtml(r.item_number || '-')})<br>${requestTypeLabel(r.request_type)} — แผนก ${escapeHtml(r.department)}<br>` +
+          (r.request_type === 'EXISTING_INCREASE' ? `Max Order: ${r.old_max_order ?? '-'} → <b>${r.max_order}</b> ${escapeHtml(r.unit)}<br>` : '') +
+          `Location ที่ขอ: <b>${escapeHtml(r.location || '-')}</b> | วัตถุประสงค์: ${escapeHtml(r.purpose)}`;
+      } catch (err) { $('storeModalInfo').textContent = err.message; }
+    };
+    $('closeStoreModalBtn').addEventListener('click', () => $('storeModal').classList.add('hidden'));
+    $('storeForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = $('saveStoreBtn'); btn.disabled = true;
+      try {
+        const res = await apiFetch('/api/store/requests/confirm', { method: 'PUT', body: JSON.stringify({
+          request_id: $('stRequestId').value, remaining_qty: $('stQty').value, remaining_unit: $('stUnit').value.trim(), note: $('stNote').value.trim() }) });
+        $('storeModal').classList.add('hidden');
+        switchTab('requests');
+        showAlert($('globalAlert'), 'ยืนยันปริมาณคงเหลือเรียบร้อย ส่งต่อให้ Safety แล้ว' + (res.email_warning ? ` (${res.email_warning})` : ''), res.email_warning ? 'warning' : 'success');
+      } catch (err) { showAlert($('storeAlert'), err.message, 'danger'); }
+      finally { btn.disabled = false; }
+    });
 
     // Requester: docs modal
     $('closeDocsModalBtn').addEventListener('click', () => $('docsModal').classList.add('hidden'));
