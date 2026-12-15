@@ -35,6 +35,14 @@ function evaluateStorageThreshold(category: ChemCategory, containerSize: number,
   return { totalQty, exceeds: 0, warning: null };
 }
 
+// Location จัดเก็บสารเคมีที่ผู้ขอเลือกได้ (ต้องตรงกับ STORAGE_LOCATIONS ใน index.html)
+const STORAGE_LOCATIONS = ['OGST', 'DGST', 'ODST', 'OOST'];
+
+// คำขอสารเคมีเดิม: ขอเพิ่มปริมาณสูงสุด / ขอเพิ่มพื้นที่จัดเก็บ (ใช้ขั้นตอน BEM เหมือนสารเคมีใหม่ + มีขั้นตอน Store)
+function isExistingFlow(requestType: unknown): boolean {
+  return requestType === 'EXISTING_INCREASE' || requestType === 'EXISTING_AREA';
+}
+
 // เอกสารที่ Safety เลือกขอจากแผนก (กรณีสารเคมีอันตราย)
 const DOC_LABELS: Record<string, string> = {
   bem_form: 'แบบฟอร์มขอขึ้นทะเบียนสารเคมีอันตราย BEM (FAZ-BEM-00000-Z9002-A) ที่ลงนามแล้ว',
@@ -97,7 +105,7 @@ const EMAIL_THEMES: Record<string, { main: string; soft: string; text: string; o
   red:    { main: '#DC2626', soft: '#FEE2E2', text: '#991B1B', onMain: '#FFFFFF' }
 };
 
-const EMAIL_EVENTS: Record<string, { event: string; subject: string; title: string; badge: string; theme: string; toSafety?: boolean }> = {
+const EMAIL_EVENTS: Record<string, { event: string; subject: string; title: string; badge: string; theme: string; toSafety?: boolean; toStore?: boolean }> = {
   NEW_REQUEST:    { event: 'NEW_REQUEST',    toSafety: true, theme: 'blue',   subject: '[ส่งคำขอขึ้นทะเบียนสารเคมีใหม่]', title: 'ส่งคำขอขึ้นทะเบียนสารเคมีใหม่', badge: 'รอ Safety ตรวจสอบ' },
   RETURN:         { event: 'REQUEST_DOCS',                   theme: 'orange', subject: '[ขอเอกสารเพิ่มเติม]',              title: 'ขอเอกสารเพิ่มเติมจากแผนก',     badge: 'รอแผนกส่งเอกสาร' },
   DOCS_SUBMITTED: { event: 'DOCS_SUBMITTED', toSafety: true, theme: 'yellow', subject: '[แผนกส่งเอกสารแล้ว]',              title: 'แผนกส่งเอกสารแล้ว',            badge: 'รอ Safety ตรวจสอบอีกครั้ง' },
@@ -106,6 +114,8 @@ const EMAIL_EVENTS: Record<string, { event: string; subject: string; title: stri
   APPROVE:        { event: 'APPROVED',                       theme: 'green',  subject: '[อนุมัติคำขอสารเคมี]',              title: 'อนุมัติคำขอสารเคมี',            badge: 'อนุมัติแล้ว' },
   REJECT:         { event: 'REJECTED',                       theme: 'red',    subject: '[ไม่อนุมัติคำขอสารเคมี]',           title: 'ไม่อนุมัติคำขอสารเคมี',         badge: 'ไม่อนุมัติ' },
   REVISION:       { event: 'REVISION',                       theme: 'orange', subject: '[แก้ไขข้อมูลคำขอสารเคมี]',          title: 'ส่งกลับเพื่อแก้ไขข้อมูล',        badge: 'รอแผนกแก้ไข' },
+  STORE_CONFIRM:   { event: 'STORE_CONFIRM',   toStore: true,  theme: 'blue',   subject: '[รอ Store ยืนยันปริมาณคงเหลือ]',   title: 'รอ Store ยืนยันปริมาณคงเหลือ',  badge: 'รอ Store ยืนยันปริมาณคงเหลือ' },
+  STORE_CONFIRMED: { event: 'STORE_CONFIRMED', toSafety: true, theme: 'yellow', subject: '[Store ยืนยันปริมาณคงเหลือแล้ว]',   title: 'Store ยืนยันปริมาณคงเหลือแล้ว',  badge: 'รอ Safety ตรวจสอบเอกสาร' },
   CLOSED:         { event: 'CLOSED',                         theme: 'green',  subject: '[ปิดงาน ขึ้นทะเบียนสารเคมีเสร็จสมบูรณ์]', title: 'ปิดงาน ขึ้นทะเบียนสารเคมีเสร็จสมบูรณ์', badge: 'เสร็จสมบูรณ์' }
 };
 
@@ -114,6 +124,7 @@ async function loadEmailContext(env: Env, requestId: unknown): Promise<Record<st
   try {
     const row: any = await env.DB.prepare(
       `SELECT r.request_type, r.category, r.requested_docs_json, r.submitted_docs_json,
+              r.old_max_order, r.max_order, r.container_size, r.unit, r.location, r.store_remaining_qty, r.store_remaining_unit, r.store_note,
               c.photo_file_url, c.sor_or_1_doc_url, c.nfpa_pdf_url, c.item_name, c.item_number
        FROM requests r JOIN chemicals c ON r.chemical_id = c.id WHERE r.id = ?`
     ).bind(requestId).first();
@@ -127,11 +138,24 @@ async function loadEmailContext(env: Env, requestId: unknown): Promise<Record<st
       sorUrl: row.sor_or_1_doc_url || '',
       nfpaUrl: row.nfpa_pdf_url || '',
       itemName: row.item_name || '',
-      itemNumber: row.item_number || ''
+      itemNumber: row.item_number || '',
+      oldMaxOrder: row.old_max_order,
+      newMaxOrder: row.max_order,
+      unit: row.unit,
+      location: row.location || '',
+      storeRemaining: row.store_remaining_qty,
+      storeRemainingUnit: row.store_remaining_unit || row.unit || '',
+      storeNote: row.store_note || ''
     };
   } catch {
     return {};
   }
+}
+
+// ข้อความปริมาณสำหรับอีเมล/หัวคำขอ
+function qtyTextOf(r: any): string {
+  if (isExistingFlow(r.request_type)) return `Max Order ${r.max_order} ${r.unit} (ขนาดบรรจุ ${r.container_size} ต่อหน่วย)`;
+  return `${r.max_order} x ${r.container_size} ${r.unit}`;
 }
 
 function chip(text: string, tone: 'green' | 'orange' | 'blue' | 'grey', href?: string): string {
@@ -152,6 +176,15 @@ function renderEmail(env: Env, p: Record<string, any>) {
   const appUrl = env.APP_URL || `${env.FRONTEND_ORIGIN}/chem-register-system/`;
   const FONT = "font-family:'Segoe UI',Tahoma,Arial,sans-serif;";
   const decision = String(p.decision);
+  const isExisting = isExistingFlow(p.requestType);
+  const existingLabel = p.requestType === 'EXISTING_AREA' ? 'ขอเพิ่มพื้นที่จัดเก็บ' : 'ขอเพิ่มปริมาณสูงสุด (Max Order)';
+  let title = meta.title;
+  let badge = meta.badge;
+  if (isExisting) {
+    if (decision === 'NEW_REQUEST') title = `ส่งคำขอ${existingLabel}`;
+    if (decision === 'APPROVE_BEM') badge = 'สั่งซื้อได้ · รอ Safety ทำป้าย NFPA';
+    if (decision === 'CLOSED') title = `ปิดงาน คำขอ${existingLabel}เสร็จสมบูรณ์`;
+  }
 
   // ข้อความแนะนำขั้นตอนถัดไป
   let nextTitle = 'ขั้นตอนถัดไป';
@@ -161,9 +194,12 @@ function renderEmail(env: Env, p: Record<string, any>) {
     case 'RETURN': nextHtml = 'กรุณาเข้าสู่ระบบ กรอกข้อมูลที่ขาด กด Generate แบบฟอร์ม BEM พิมพ์และเซ็นชื่อ แนบเอกสารตามรายการด้านล่าง แล้วกด Submit กลับมาที่ Safety'; break;
     case 'DOCS_SUBMITTED': nextHtml = 'กรุณาตรวจเอกสารและจัดทำ สอ.1 แล้วกด <b>รอ BEM อนุมัติ</b> (เอกสารครบ) หรือ <b>ขอเอกสารเพิ่มจากแผนก</b> (เอกสารไม่ครบ)'; break;
     case 'SEND_BEM': nextHtml = 'Safety ได้ส่งเอกสารให้ BEM พิจารณาแล้ว เมื่อ BEM อนุมัติ ระบบจะแจ้งอีกครั้ง'; break;
+    case 'STORE_CONFIRM': nextHtml = 'กรุณาเข้าสู่ระบบ ตรวจสอบรายการและกรอก <b>ปริมาณคงเหลือ</b> แล้วกดยืนยัน เพื่อส่งต่อให้ Safety ตรวจเอกสาร'; break;
+    case 'STORE_CONFIRMED': nextHtml = 'Store ยืนยันปริมาณคงเหลือแล้ว กรุณาตรวจเอกสารแล้วกด <b>รอ BEM อนุมัติ</b> (เอกสารครบ) หรือ <b>ขอเอกสารเพิ่มจากแผนก</b> (เอกสารไม่ครบ)'; break;
     case 'APPROVE_BEM': case 'APPROVE':
+      if (isExisting) { nextHtml = 'BEM อนุมัติแล้ว <b>แผนกสามารถสั่งซื้อได้</b> และ Safety จะจัดทำป้าย NFPA 704 ต่อไป'; break; }
       nextHtml = 'กรุณาสั่งซื้อและ <b>register item ใน Maximo</b> จากนั้นกลับเข้ามาอัปเดต <b>Item Name / Item Number</b> ในระบบ เพื่อให้ Safety จัดทำป้าย NFPA 704 ต่อไป'; break;
-    case 'CLOSED': nextTitle = 'สรุปผล'; nextHtml = 'ขึ้นทะเบียนสารเคมีและออกป้าย NFPA 704 เรียบร้อยแล้ว'; break;
+    case 'CLOSED': nextTitle = 'สรุปผล'; nextHtml = isExisting ? 'ดำเนินการตามคำขอและออกป้าย NFPA 704 เรียบร้อยแล้ว' : 'ขึ้นทะเบียนสารเคมีและออกป้าย NFPA 704 เรียบร้อยแล้ว'; break;
     case 'REVISION': nextHtml = 'กรุณาเข้าสู่ระบบเพื่อแก้ไขข้อมูล/เอกสารตามหมายเหตุของ Safety แล้วส่งกลับ'; break;
     case 'REJECT': nextTitle = 'สรุปผล'; nextHtml = 'คำขอนี้ไม่ได้รับการอนุมัติ ดูเหตุผลในหมายเหตุด้านล่าง'; break;
   }
@@ -181,11 +217,17 @@ function renderEmail(env: Env, p: Record<string, any>) {
     row('ผู้ขอ', `${escHtml(p.requesterName)}${p.department ? ` (${escHtml(p.department)})` : ''}`) +
     row('ปริมาณที่ขอ', escHtml(p.quantityText)) +
     row('วัตถุประสงค์', escHtml(p.purpose)) +
+    (isExisting ? row('ประเภทคำขอ', escHtml(existingLabel)) : '') +
+    (isExisting && p.requestType === 'EXISTING_INCREASE' ? row('Max Order', `${escHtml(p.oldMaxOrder ?? '-')} → <b>${escHtml(p.newMaxOrder ?? '-')}</b> ${escHtml(p.unit || '')}`) : '') +
+    (isExisting && p.location ? row('Location', `<b>${escHtml(p.location)}</b>`) : '') +
+    (isExisting && p.storeRemaining !== null && p.storeRemaining !== undefined && p.storeRemaining !== ''
+      ? row('ปริมาณคงเหลือ (Store)', `<b>${escHtml(p.storeRemaining)}</b> ${escHtml(p.storeRemainingUnit || '')}${p.storeNote ? ' — ' + escHtml(p.storeNote) : ''}`) : '') +
     (p.itemNumber ? row('Item Number', `<b>${escHtml(p.itemNumber)}</b>${p.itemName ? ' — ' + escHtml(p.itemName) : ''}`) : '');
 
   // ตารางเอกสารที่ต้องการ (เฉพาะสารเคมีใหม่ที่ไม่ใช่ General และเริ่มขอเอกสารแล้ว)
   let docsSection = '';
-  const showDocs = p.requestType === 'NEW' && p.category && p.category !== 'GENERAL' && decision !== 'NEW_REQUEST';
+  const showDocs = (isExisting && !['NEW_REQUEST', 'STORE_CONFIRM'].includes(decision)) ||
+    (p.requestType === 'NEW' && p.category && p.category !== 'GENERAL' && decision !== 'NEW_REQUEST');
   if (showDocs) {
     const req: string[] = p.requestedDocKeys || [];
     const sub: string[] = p.submittedDocKeys || [];
@@ -205,10 +247,10 @@ function renderEmail(env: Env, p: Record<string, any>) {
     }
     const sorDone = ['APPROVE_BEM', 'APPROVE', 'CLOSED'].includes(decision);
     const sorWip = ['DOCS_SUBMITTED', 'SEND_BEM'].includes(decision);
-    addRow('สอ.1', sorDone ? chip('เสร็จแล้ว', 'green', p.sorUrl || undefined) : sorWip ? chip('กำลังทำ', 'blue') : chip('รอดำเนินการ', 'grey'));
+    if (!isExisting) addRow('สอ.1', sorDone ? chip('เสร็จแล้ว', 'green', p.sorUrl || undefined) : sorWip ? chip('กำลังทำ', 'blue') : chip('รอดำเนินการ', 'grey'));
     addRow('ป้าย NFPA 704',
       decision === 'CLOSED' ? chip('เสร็จแล้ว', 'green', p.nfpaUrl || undefined)
-      : decision === 'APPROVE_BEM' ? chip('รอ Item Number', 'orange')
+      : decision === 'APPROVE_BEM' ? (isExisting ? chip('รอ Safety ทำป้าย', 'orange') : chip('รอ Item Number', 'orange'))
       : chip('รอดำเนินการ', 'grey'));
     docsSection = `
 <tr><td style="padding:22px 28px 0 28px;${FONT}">
@@ -224,15 +266,15 @@ function renderEmail(env: Env, p: Record<string, any>) {
     ? `<tr><td style="padding:18px 28px 0 28px;${FONT}"><div style="border-left:4px solid ${th.main};background:${th.soft};padding:10px 14px;border-radius:4px;color:${th.text};font-size:14px;"><b>หมายเหตุจาก Safety:</b> ${escHtml(p.reviewNote)}</div></td></tr>`
     : '';
 
-  const greet = meta.toSafety ? 'เรียน เจ้าหน้าที่ Safety' : `เรียน ${escHtml(p.requesterName)}`;
+  const greet = meta.toSafety ? 'เรียน เจ้าหน้าที่ Safety' : meta.toStore ? 'เรียน เจ้าหน้าที่ Store' : `เรียน ${escHtml(p.requesterName)}`;
   const html = `<div style="background:#F3F4F6;padding:24px 12px;${FONT}">
 <table role="presentation" align="center" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#FFFFFF;border-radius:10px;border-collapse:separate;overflow:hidden;border:1px solid #E5E7EB;">
 <tr><td style="background:${th.main};padding:22px 28px;color:${th.onMain};${FONT}">
   <div style="font-size:12px;letter-spacing:.5px;opacity:.9;">ระบบลงทะเบียน-สั่งซื้อสารเคมี</div>
-  <div style="font-size:21px;font-weight:bold;margin-top:4px;">${escHtml(meta.title)}</div>
+  <div style="font-size:21px;font-weight:bold;margin-top:4px;">${escHtml(title)}</div>
   <div style="font-size:13px;margin-top:6px;opacity:.95;">เลขที่คำขอ ${escHtml(p.requestId)}</div>
 </td></tr>
-<tr><td style="background:${th.soft};padding:10px 28px;color:${th.text};font-size:14px;${FONT}"><b>สถานะ:</b> ${escHtml(meta.badge)}</td></tr>
+<tr><td style="background:${th.soft};padding:10px 28px;color:${th.text};font-size:14px;${FONT}"><b>สถานะ:</b> ${escHtml(badge)}</td></tr>
 <tr><td style="padding:22px 28px 0 28px;color:#111827;font-size:14px;${FONT}">${greet}</td></tr>
 <tr><td style="padding:22px 28px 0 28px;${FONT}">
   <div style="font-size:15px;font-weight:bold;color:#111827;margin-bottom:8px;">ข้อมูลคำขอ</div>
@@ -246,8 +288,9 @@ function renderEmail(env: Env, p: Record<string, any>) {
   const safety = env.SAFETY_EMAIL || '';
   return {
     event: meta.event,
-    notifyDept: !meta.toSafety,
-    to: meta.toSafety ? safety : (p.to || ''),
+    notifyDept: !meta.toSafety && !meta.toStore,
+    notifyStore: !!meta.toStore, // true = flow ส่งถึงผู้ใช้ฝ่าย Store (Sections Title = STR)
+    to: meta.toSafety ? safety : (meta.toStore ? '' : (p.to || '')),
     cc: meta.toSafety ? '' : safety,
     subject: `${meta.subject} ${p.chemicalName ? p.chemicalName + ' — ' : ''}เลขคำขอ ${p.requestId}`,
     html
@@ -274,7 +317,7 @@ async function safeEmail(env: Env, payload: Record<string, unknown>): Promise<st
         requestId: payload.requestId,
         requesterName: payload.requesterName,
         chemicalName: payload.chemicalName || '',
-        requesterEmail: String(payload.to || ''), // อีเมลผู้ยื่นคำขอ (ใช้ใน flow)
+        requesterEmail: String(payload.to || payload.requesterEmail || ''), // อีเมลผู้ยื่นคำขอ (ใช้ใน flow)
         department: normDept(payload.department) // Title ใน SharePoint List Sections
       })
     });
@@ -475,11 +518,12 @@ export default {
         if (!user || (await hashPassword(password, user.salt)) !== user.password_hash) {
           return json({ error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' }, 401);
         }
+        const role = user.is_store ? 'store' : user.role; // ผู้ใช้ฝ่าย Store (is_store=1) ใช้ role = 'store'
         const token = await signJwt(
-          { id: user.id, role: user.role, name: user.full_name, email: user.email, dept: user.department },
+          { id: user.id, role, name: user.full_name, email: user.email, dept: user.department },
           env.JWT_SECRET
         );
-        return json({ token, user: { id: user.id, name: user.full_name, role: user.role, department: user.department } });
+        return json({ token, user: { id: user.id, name: user.full_name, role, department: user.department } });
       }
 
       // [POST] /api/auth/bootstrap — สร้างบัญชีเริ่มต้น 2 บัญชี (Safety + Requester) เมื่อระบบยังว่าง
@@ -513,12 +557,15 @@ export default {
 
       // [GET] /api/requests — ดึงรายการคำขอ (Safety เห็นทั้งหมด / Requester เห็นทั้งแผนกของตัวเอง)
       if (path === '/api/requests' && req.method === 'GET') {
+        const cols = `r.*, c.chemical_name, c.item_name, c.item_number, c.sds_file_url, c.sor_or_1_doc_url, c.nfpa_pdf_url`;
+        const from = `FROM requests r JOIN chemicals c ON r.chemical_id = c.id`;
+        // Safety เห็นทั้งหมด / Store เห็นคำขอสารเคมีเดิมของทุกแผนก / ผู้ขอเห็นทั้งแผนกของตัวเอง
         const sql = user.role === 'safety'
-          ? `SELECT r.*, c.chemical_name, c.item_name, c.item_number, c.sds_file_url, c.sor_or_1_doc_url, c.nfpa_pdf_url
-             FROM requests r JOIN chemicals c ON r.chemical_id = c.id ORDER BY r.created_at DESC`
-          : `SELECT r.*, c.chemical_name, c.item_name, c.item_number, c.sds_file_url, c.sor_or_1_doc_url, c.nfpa_pdf_url
-             FROM requests r JOIN chemicals c ON r.chemical_id = c.id WHERE UPPER(TRIM(r.department)) = ? ORDER BY r.created_at DESC`;
-        const stmt = user.role === 'safety' ? env.DB.prepare(sql) : env.DB.prepare(sql).bind(normDept(user.dept));
+          ? `SELECT ${cols} ${from} ORDER BY r.created_at DESC`
+          : user.role === 'store'
+            ? `SELECT ${cols} ${from} WHERE r.request_type IN ('EXISTING_INCREASE', 'EXISTING_AREA') ORDER BY r.created_at DESC`
+            : `SELECT ${cols} ${from} WHERE UPPER(TRIM(r.department)) = ? ORDER BY r.created_at DESC`;
+        const stmt = user.role === 'safety' || user.role === 'store' ? env.DB.prepare(sql) : env.DB.prepare(sql).bind(normDept(user.dept));
         const { results } = await stmt.all();
         return json({ requests: results });
       }
@@ -531,20 +578,25 @@ export default {
                  c.storage_class, c.sds_file_url, c.photo_file_url, c.extra_doc_url,
                  c.sor_or_1_doc_url, c.nfpa_pdf_url, c.sor_or_1_json, c.ghs_codes_json,
                  c.ppe_json, c.emergency_json, c.nfpa_health, c.nfpa_flammability,
-                 c.nfpa_instability, c.nfpa_special
+                 c.nfpa_instability, c.nfpa_special,
+                 c.pg, c.dangerous, c.category_confirmed, c.locations_json, c.max_order AS chem_max_order
           FROM requests r JOIN chemicals c ON r.chemical_id = c.id WHERE r.id = ?
         `).bind(reqId).first();
         if (!row) return json({ error: 'ไม่พบคำขอนี้' }, 404);
-        if (user.role !== 'safety' && !sameDept(row.department, user.dept)) return json({ error: 'Forbidden' }, 403);
+        const storeCanView = user.role === 'store' && isExistingFlow(row.request_type);
+        if (user.role !== 'safety' && !storeCanView && !sameDept(row.department, user.dept)) return json({ error: 'Forbidden' }, 403);
         return json({ request: row });
       }
 
       // [GET] /api/chemicals — ดึงทะเบียนสารเคมีที่ขึ้นทะเบียนแล้ว (สำหรับสั่งซื้อสารเดิม)
       if (path === '/api/chemicals' && req.method === 'GET') {
-        const { results } = await env.DB.prepare(
-          `SELECT id, chemical_name, category, item_name, item_number, container_size, max_order, unit, sds_file_url, nfpa_pdf_url
-           FROM chemicals WHERE status = 'REGISTERED' ORDER BY chemical_name ASC`
-        ).all();
+        const base = `SELECT id, chemical_name, category, item_name, item_number, bem_sds_no, container_size, max_order, unit,
+                             sds_file_url, nfpa_pdf_url, pg, dangerous, category_confirmed, locations_json
+                      FROM chemicals WHERE status = 'REGISTERED'`;
+        // ผู้ขอเห็นเฉพาะสารเคมีที่แผนกตัวเองรับผิดชอบ (PG) / Safety และ Store เห็นทั้งหมด
+        const { results } = user.role === 'requester'
+          ? await env.DB.prepare(`${base} AND UPPER(TRIM(pg)) = ? ORDER BY item_number ASC`).bind(normDept(user.dept)).all()
+          : await env.DB.prepare(`${base} ORDER BY item_number ASC`).all();
         return json({ chemicals: results });
       }
 
@@ -643,13 +695,17 @@ export default {
         const reqRow: any = await env.DB.prepare('SELECT * FROM requests WHERE id = ?').bind(body.request_id).first();
         if (!reqRow) return json({ error: 'ไม่พบคำขอ' }, 404);
 
-        const isNew = reqRow.request_type === 'NEW';
+        const isExisting = isExistingFlow(reqRow.request_type);
+        // สารเคมีใหม่ + สารเดิม (ขอเพิ่มปริมาณ/พื้นที่) ใช้ขั้นตอน BEM เดียวกัน; มีเฉพาะ EXISTING_QUOTA ที่ยังใช้ขั้นตอนเดิม
+        const isNew = reqRow.request_type === 'NEW' || isExisting;
         const validCategories = ['GENERAL', 'HAZARDOUS_CHEMICAL', 'HAZARDOUS_SUBSTANCE', 'FLAMMABLE'];
-        const category: ChemCategory = isNew ? body.category : reqRow.category;
+        const category: ChemCategory = reqRow.request_type === 'NEW' ? body.category : (isExisting && validCategories.includes(body.category) ? body.category : reqRow.category);
         if (!validCategories.includes(category)) return json({ error: 'ประเภทสารเคมีไม่ถูกต้อง' }, 400);
-        const isGeneral = category === 'GENERAL';
+        const isGeneral = category === 'GENERAL' && !isExisting; // สารเดิมต้องผ่าน BEM ทุกครั้ง ไม่มีทางลัด General
 
-        const allowedStatuses = isNew ? ['PENDING_SAFETY_STAGE1', 'PENDING_SAFETY_REVIEW', 'PENDING_BEM_APPROVAL'] : ['PENDING_SAFETY_STAGE1'];
+        const allowedStatuses = isExisting
+          ? ['PENDING_SAFETY_REVIEW', 'PENDING_BEM_APPROVAL']
+          : isNew ? ['PENDING_SAFETY_STAGE1', 'PENDING_SAFETY_REVIEW', 'PENDING_BEM_APPROVAL'] : ['PENDING_SAFETY_STAGE1'];
         if (!allowedStatuses.includes(reqRow.status)) {
           return json({ error: `คำขอนี้อยู่ในสถานะ ${reqRow.status} ไม่สามารถพิจารณาได้ในขั้นตอนนี้` }, 409);
         }
@@ -667,20 +723,31 @@ export default {
             if (reqRow.status === 'PENDING_SAFETY_STAGE1' && !isGeneral) {
               return json({ error: 'สารเคมีอันตรายต้องขอเอกสารจากแผนก ตรวจเอกสาร และรออนุมัติจาก BEM ก่อน จึงจะ Approve ได้' }, 400);
             }
-            nextStatus = 'APPROVED_WAITING_MAXIMO';
+            nextStatus = isExisting ? 'WAITING_SAFETY_NFPA' : 'APPROVED_WAITING_MAXIMO'; // สารเดิม: ไม่ต้อง register Maximo ไปทำป้าย NFPA เลย
           } else if (decision === 'SEND_BEM') {
             if (reqRow.status !== 'PENDING_SAFETY_REVIEW') return json({ error: 'ส่ง BEM ได้เฉพาะคำขอที่แผนกส่งเอกสารกลับมาแล้ว' }, 409);
             if (isGeneral) return json({ error: 'สารเคมีทั่วไปไม่ต้องผ่าน BEM' }, 400);
+            if (isExisting) {
+              const subKeys = parseJson<any[]>(reqRow.submitted_docs_json, []).map((d: any) => d.key);
+              const needPha = evaluateStorageThreshold(category, reqRow.container_size, reqRow.max_order).exceeds === 1 || reqRow.needs_pha === 1;
+              if (needPha && !subKeys.includes('pha')) {
+                return json({ error: 'ปริมาณเกินเกณฑ์ BEM ต้องมีเอกสาร PHA ก่อนส่ง BEM — กรุณากด "ขอเอกสารเพิ่มจากแผนก" แล้วเลือก PHA' }, 400);
+              }
+              if (!subKeys.includes('bem_form')) {
+                return json({ error: 'ยังไม่มีแบบฟอร์ม BEM จากแผนก กรุณากด "ขอเอกสารเพิ่มจากแผนก"' }, 400);
+              }
+            }
             nextStatus = 'PENDING_BEM_APPROVAL';
           } else if (decision === 'RETURN') {
             if (isGeneral) return json({ error: 'สารเคมีทั่วไปไม่ต้องขอเอกสารเพิ่ม กรุณากด Approve' }, 400);
+            if (isExisting && reqRow.status === 'PENDING_SAFETY_STAGE1') return json({ error: 'สถานะไม่ถูกต้อง' }, 409);
             requestedDocs = (Array.isArray(body.requested_docs) ? body.requested_docs : [])
               .filter((k: string) => k in DOC_LABELS);
             requestedDocs = [...new Set(requestedDocs)];
             if (!requestedDocs.length) return json({ error: 'กรุณาเลือกเอกสารที่ต้องการจากแผนกอย่างน้อย 1 รายการ' }, 400);
             nextStatus = 'REQUEST_DOCUMENTS';
           } else if (decision === 'REJECT') {
-            // สารเคมีใหม่ไม่อนุญาตให้ Reject (ปิดจบแล้วกู้คืนไม่ได้) — ให้ใช้ "ขอเอกสารเพิ่มจากแผนก" แทน
+            // สารเคมีใหม่/สารเดิมไม่อนุญาตให้ Reject (ปิดจบแล้วกู้คืนไม่ได้) — ให้ใช้ "ขอเอกสารเพิ่มจากแผนก" แทน
             return json({ error: 'สารเคมีใหม่ไม่มีการ Reject กรุณาใช้ "ขอเอกสารเพิ่มจากแผนก" แทน' }, 400);
           } else {
             return json({ error: 'decision ไม่ถูกต้อง' }, 400);
@@ -710,7 +777,22 @@ export default {
 
         if (isNew) {
           // ขั้นตอนตรวจสอบครั้งแรก (ยังไม่ได้ทำ สอ.1) ไม่เขียนทับข้อมูล สอ.1 / NFPA ที่ AI สกัดไว้
-          if ((reqRow.status === 'PENDING_BEM_APPROVAL' || reqRow.status === 'PENDING_SAFETY_REVIEW') && body.sor_or_1) {
+          if (isExisting) {
+            // สารเดิม: Safety ยืนยันประเภท (ครั้งแรกที่ยืนยัน category_confirmed = 1) และบันทึกข้อมูล GHS/NFPA ถ้าส่งมา
+            await env.DB.prepare(`
+              UPDATE chemicals SET category = ?, category_confirmed = 1, bem_sds_no = COALESCE(?, bem_sds_no),
+                ghs_codes_json = COALESCE(?, ghs_codes_json),
+                nfpa_health = COALESCE(?, nfpa_health), nfpa_flammability = COALESCE(?, nfpa_flammability),
+                nfpa_instability = COALESCE(?, nfpa_instability), nfpa_special = COALESCE(?, nfpa_special),
+                updated_at = CURRENT_TIMESTAMP
+              WHERE id = ?
+            `).bind(
+              category, body.bem_sds_no || null,
+              Array.isArray(body.ghs_codes) ? JSON.stringify(body.ghs_codes) : null,
+              body.nfpa?.health ?? null, body.nfpa?.flammability ?? null, body.nfpa?.instability ?? null, body.nfpa?.special ?? null,
+              reqRow.chemical_id
+            ).run();
+          } else if ((reqRow.status === 'PENDING_BEM_APPROVAL' || reqRow.status === 'PENDING_SAFETY_REVIEW') && body.sor_or_1) {
             await env.DB.prepare(`
               UPDATE chemicals SET
                 category = ?, bem_sds_no = ?, sor_or_1_json = ?, ghs_codes_json = ?,
@@ -725,6 +807,23 @@ export default {
           } else {
             await env.DB.prepare('UPDATE chemicals SET category = ?, bem_sds_no = COALESCE(?, bem_sds_no), updated_at = CURRENT_TIMESTAMP WHERE id = ?')
               .bind(category, body.bem_sds_no || null, reqRow.chemical_id).run();
+          }
+        }
+
+        // สารเดิม: BEM อนุมัติ + Safety Approve แล้ว = แผนกสั่งซื้อได้ -> ปรับทะเบียนสารเคมีทันที
+        if (isExisting && decision === 'APPROVE') {
+          const c: any = await env.DB.prepare('SELECT locations_json FROM chemicals WHERE id = ?').bind(reqRow.chemical_id).first();
+          // ต้องทำป้าย NFPA ใหม่ทุกครั้ง: ล้างลิงก์ไฟล์เดิม เพื่อให้ต้องบันทึกไฟล์ที่เซ็นต์แล้วฉบับใหม่ก่อนปิดงาน
+          await env.DB.prepare('UPDATE chemicals SET nfpa_pdf_url = NULL WHERE id = ?').bind(reqRow.chemical_id).run();
+          const locs: string[] = parseJson<string[]>(c?.locations_json, []);
+          if (reqRow.location && !locs.includes(reqRow.location)) locs.push(reqRow.location);
+          if (reqRow.request_type === 'EXISTING_INCREASE') {
+            await env.DB.prepare(`UPDATE chemicals SET max_order = ?, container_size = CASE WHEN ? > 0 THEN ? ELSE container_size END,
+                                  locations_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+              .bind(reqRow.max_order, reqRow.container_size, reqRow.container_size, JSON.stringify(locs), reqRow.chemical_id).run();
+          } else {
+            await env.DB.prepare('UPDATE chemicals SET locations_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+              .bind(JSON.stringify(locs), reqRow.chemical_id).run();
           }
         }
 
@@ -748,7 +847,7 @@ export default {
           department: reqRow.department,
           chemicalName: await chemNameOf(env, reqRow.chemical_id),
           purpose: reqRow.purpose,
-          quantityText: `${reqRow.max_order} x ${reqRow.container_size} ${reqRow.unit}`,
+          quantityText: qtyTextOf(reqRow),
           reviewNote: note,
           requestedDocs: requestedDocs.map(k => DOC_LABELS[k]),
           isGeneral
@@ -763,7 +862,7 @@ export default {
         const reqRow: any = await env.DB.prepare('SELECT * FROM requests WHERE id = ?').bind(body.request_id).first();
         if (!reqRow) return json({ error: 'ไม่พบคำขอ' }, 404);
         if (!sameDept(reqRow.department, user.dept)) return json({ error: 'Forbidden' }, 403);
-        if (reqRow.request_type !== 'NEW' || reqRow.status !== 'REQUEST_DOCUMENTS') {
+        if ((reqRow.request_type !== 'NEW' && !isExistingFlow(reqRow.request_type)) || reqRow.status !== 'REQUEST_DOCUMENTS') {
           return json({ error: 'คำขอนี้ไม่ได้อยู่ในสถานะรอแผนกส่งเอกสาร' }, 409);
         }
 
@@ -808,24 +907,61 @@ export default {
           }
         }
 
+        // สารเดิม: ส่งเอกสารครั้งแรกต้องผ่าน Store ยืนยันปริมาณคงเหลือก่อน แล้วจึงถึง Safety
+        const toStore = isExistingFlow(reqRow.request_type) && !reqRow.store_confirmed_at;
+        const nextStatus = toStore ? 'PENDING_STORE_CONFIRM' : 'PENDING_SAFETY_REVIEW';
         await env.DB.prepare(`
           UPDATE requests SET
-            status = 'PENDING_SAFETY_REVIEW', submitted_docs_json = ?, bem_form_json = ?,
+            status = ?, submitted_docs_json = ?, bem_form_json = ?,
             bem_submitted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
-        `).bind(JSON.stringify(submitted), JSON.stringify(form), reqRow.id).run();
+        `).bind(nextStatus, JSON.stringify(submitted), JSON.stringify(form), reqRow.id).run();
 
         const emailWarning = await safeEmail(env, {
-          decision: 'DOCS_SUBMITTED',
+          decision: toStore ? 'STORE_CONFIRM' : 'DOCS_SUBMITTED',
+          to: reqRow.requester_email,
           requestId: reqRow.id,
           requesterName: reqRow.requester_name,
           department: reqRow.department,
           chemicalName: await chemNameOf(env, reqRow.chemical_id),
           purpose: reqRow.purpose,
-          quantityText: `${reqRow.max_order} x ${reqRow.container_size} ${reqRow.unit}`,
+          quantityText: qtyTextOf(reqRow),
           reviewNote: ''
         });
 
+        return json({ ok: true, status: nextStatus, email_warning: emailWarning });
+      }
+
+      // [PUT] /api/store/requests/confirm — Store ยืนยันปริมาณคงเหลือ (สารเดิม) -> รอ Safety ตรวจเอกสาร
+      if (path === '/api/store/requests/confirm' && req.method === 'PUT') {
+        if (user.role !== 'store') return json({ error: 'Forbidden' }, 403);
+        const body: any = await req.json();
+        const reqRow: any = await env.DB.prepare('SELECT * FROM requests WHERE id = ?').bind(body.request_id).first();
+        if (!reqRow) return json({ error: 'ไม่พบคำขอ' }, 404);
+        if (!isExistingFlow(reqRow.request_type) || reqRow.status !== 'PENDING_STORE_CONFIRM') {
+          return json({ error: 'คำขอนี้ไม่ได้อยู่ในสถานะรอ Store ยืนยันปริมาณคงเหลือ' }, 409);
+        }
+        const qty = Number(body.remaining_qty);
+        if (body.remaining_qty === '' || body.remaining_qty === null || body.remaining_qty === undefined || !Number.isFinite(qty) || qty < 0) {
+          return json({ error: 'กรุณากรอกปริมาณคงเหลือ (ตัวเลข ตั้งแต่ 0 ขึ้นไป)' }, 400);
+        }
+        await env.DB.prepare(`
+          UPDATE requests SET status = 'PENDING_SAFETY_REVIEW', store_remaining_qty = ?, store_remaining_unit = ?, store_note = ?,
+            store_confirmed_by = ?, store_confirmed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).bind(qty, String(body.remaining_unit || reqRow.unit || '').slice(0, 20), String(body.note || '').trim().slice(0, 500) || null, user.name, reqRow.id).run();
+
+        const emailWarning = await safeEmail(env, {
+          decision: 'STORE_CONFIRMED',
+          requestId: reqRow.id,
+          requesterName: reqRow.requester_name,
+          to: reqRow.requester_email,
+          department: reqRow.department,
+          chemicalName: await chemNameOf(env, reqRow.chemical_id),
+          purpose: reqRow.purpose,
+          quantityText: qtyTextOf(reqRow),
+          reviewNote: ''
+        });
         return json({ ok: true, status: 'PENDING_SAFETY_REVIEW', email_warning: emailWarning });
       }
 
@@ -912,7 +1048,7 @@ export default {
           department: reqRow.department,
           chemicalName: chem.chemical_name,
           purpose: reqRow.purpose,
-          quantityText: `${reqRow.max_order} x ${reqRow.container_size} ${reqRow.unit}`,
+          quantityText: qtyTextOf(reqRow),
           itemName: chem.item_name,
           itemNumber: chem.item_number,
           nfpaUrl: chem.nfpa_pdf_url
@@ -921,28 +1057,87 @@ export default {
         return json({ ok: true, nfpaPdfUrl: chem.nfpa_pdf_url, email_warning: emailWarning });
       }
 
-      // [POST] /api/requests/existing — สั่งซื้อสารเคมีเดิม (โควตาเดิม หรือ ขอเพิ่มปริมาณ)
+      // [POST] /api/requests/existing — สารเคมีเดิม: ขอเพิ่มปริมาณสูงสุด (INCREASE) / ขอเพิ่มพื้นที่จัดเก็บ (ADD_AREA)
+      //   สร้างคำขอแล้วเข้าสถานะ REQUEST_DOCUMENTS ทันที (แผนกจัดทำ BEM form + เอกสารแนบ) -> Store ยืนยัน -> Safety -> BEM
       if (path === '/api/requests/existing' && req.method === 'POST') {
+        if (user.role !== 'requester') return json({ error: 'Forbidden' }, 403);
         const body: any = await req.json();
         const chem: any = await env.DB.prepare("SELECT * FROM chemicals WHERE id = ? AND status = 'REGISTERED'").bind(body.chemical_id).first();
         if (!chem) return json({ error: 'ไม่พบสารเคมีในทะเบียน' }, 404);
+        if (!sameDept(chem.pg, user.dept)) return json({ error: 'สารเคมีนี้ไม่ได้อยู่ในความรับผิดชอบของแผนกคุณ' }, 403);
+
+        const changeType = body.change_type === 'ADD_AREA' ? 'ADD_AREA' : body.change_type === 'INCREASE' ? 'INCREASE' : '';
+        if (!changeType) return json({ error: 'กรุณาเลือกประเภทคำขอ (ขอเพิ่มปริมาณ / ขอเพิ่มพื้นที่จัดเก็บ)' }, 400);
+        const requestType = changeType === 'INCREASE' ? 'EXISTING_INCREASE' : 'EXISTING_AREA';
+
+        const location = String(body.location || '').trim().toUpperCase();
+        if (!STORAGE_LOCATIONS.includes(location)) return json({ error: `กรุณาเลือก Location จัดเก็บ (${STORAGE_LOCATIONS.join(' / ')})` }, 400);
+        const purpose = String(body.purpose || '').trim();
+        if (!purpose) return json({ error: 'กรุณาระบุวัตถุประสงค์' }, 400);
+
+        const oldMax = Number(chem.max_order || 0);
+        const containerSize = Number(body.container_size);
+        if (!Number.isFinite(containerSize) || containerSize <= 0) return json({ error: 'กรุณากรอกขนาดบรรจุต่อหน่วย (ตัวเลขมากกว่า 0)' }, 400);
+        let newMax = oldMax;
+        if (changeType === 'INCREASE') {
+          newMax = Number(body.new_max_order);
+          if (!Number.isFinite(newMax) || newMax <= oldMax) return json({ error: `Max Order ใหม่ต้องมากกว่าค่าเดิม (${oldMax})` }, 400);
+        } else {
+          const locs = parseJson<string[]>(chem.locations_json, []);
+          if (locs.includes(location)) return json({ error: `สารเคมีนี้มี Location ${location} อยู่แล้ว` }, 400);
+          if (!(oldMax > 0)) return json({ error: 'สารเคมีนี้ยังไม่มี Max Level เดิม กรุณาใช้ "ขอเพิ่มปริมาณ" เพื่อระบุ Max Order' }, 400);
+        }
+
+        // SDS: ถ้าสารเคมียังไม่มีไฟล์ SDS ใน Drive ต้องแนบมา
+        const hasSds = !!chem.sds_file_url;
+        if (!hasSds && !body.sds_base64) return json({ error: 'สารเคมีนี้ยังไม่มีไฟล์ SDS ในระบบ กรุณาแนบไฟล์ SDS' }, 400);
 
         const requestId = newRequestId('ORD', user.dept);
-        const threshold = evaluateStorageThreshold(chem.category, chem.container_size, Number(body.order_qty));
+        if (body.sds_base64) {
+          if (!chem.drive_folder_id) {
+            const driveRes = await callAppsScript(env, 'INIT_CHEMICAL_FOLDER', {
+              folderName: `${chem.item_number || requestId}_${chem.item_name || chem.chemical_name}`,
+              sdsBase64: body.sds_base64,
+              sdsFileName: body.sds_filename || 'SDS.pdf'
+            });
+            await env.DB.prepare('UPDATE chemicals SET drive_folder_id = ?, sds_file_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+              .bind(driveRes.folderId, driveRes.sdsViewUrl, chem.id).run();
+          } else {
+            const saved = await callAppsScript(env, 'SAVE_GENERATED_DOC', {
+              folderId: chem.drive_folder_id,
+              fileName: `SDS_${requestId}_${safeFileName(body.sds_filename || 'SDS.pdf')}`,
+              mimeType: 'application/pdf',
+              fileBase64: body.sds_base64
+            });
+            if (!chem.sds_file_url) {
+              await env.DB.prepare('UPDATE chemicals SET sds_file_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').bind(saved.fileUrl, chem.id).run();
+            }
+          }
+        } else if (!chem.drive_folder_id) {
+          return json({ error: 'สารเคมีนี้ยังไม่มีโฟลเดอร์ใน Drive กรุณาแนบไฟล์ SDS' }, 400);
+        }
+
+        // เกินเกณฑ์ BEM -> บังคับ PHA (ใช้ประเภทปัจจุบัน; Safety จะยืนยันประเภทจริงอีกครั้งภายหลัง)
+        const threshold = evaluateStorageThreshold(chem.category, containerSize, newMax);
+        const needsPha = threshold.exceeds === 1 || body.needs_pha ? 1 : 0;
+        const hasEmergency = body.has_emergency_plan ? 1 : 0;
+        const requestedDocs = ['bem_form', ...(needsPha ? ['pha'] : []), ...(hasEmergency ? ['emergency_plan'] : [])];
 
         await env.DB.prepare(`
           INSERT INTO requests (
             id, request_type, chemical_id, requester_id, requester_name, requester_email,
             department, purpose, category, container_size, max_order, unit,
-            total_quantity, exceeds_threshold, threshold_warning, status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_SAFETY_STAGE1')
+            total_quantity, exceeds_threshold, threshold_warning, status, requested_docs_json,
+            old_max_order, location, needs_pha, has_emergency_plan
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'REQUEST_DOCUMENTS', ?, ?, ?, ?, ?)
         `).bind(
-          requestId, body.request_type, chem.id, user.id, user.name, user.email,
-          user.dept, body.purpose, chem.category, chem.container_size, body.order_qty, chem.unit,
-          threshold.totalQty, threshold.exceeds, threshold.warning
+          requestId, requestType, chem.id, user.id, user.name, user.email,
+          user.dept, purpose, chem.category, containerSize, newMax, chem.unit || '',
+          threshold.totalQty, threshold.exceeds, threshold.warning, JSON.stringify(requestedDocs),
+          oldMax, location, needsPha, hasEmergency
         ).run();
 
-        return json({ requestId, threshold });
+        return json({ requestId, threshold, requested_docs: requestedDocs });
       }
 
       return json({ error: 'Not Found' }, 404);
