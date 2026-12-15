@@ -645,13 +645,14 @@ export default {
             chemical_name, category, container_size, max_order, unit, flash_point_c,
             drive_folder_id, sds_file_url, photo_file_url, extra_doc_url,
             sor_or_1_json, ghs_codes_json, ppe_json, emergency_json,
-            nfpa_health, nfpa_flammability, nfpa_instability, nfpa_special
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            nfpa_health, nfpa_flammability, nfpa_instability, nfpa_special, pg
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(
           body.chemical_name, body.category, body.container_size, body.max_order, body.unit, aiData.flash_point_c,
           driveRes.folderId, driveRes.sdsViewUrl, driveRes.photoUrl, driveRes.extraDocUrl,
           JSON.stringify(aiData.sor_or_1), JSON.stringify(aiData.ghs_codes), JSON.stringify(aiData.ppe), JSON.stringify(aiData.emergency),
-          aiData.nfpa.health, aiData.nfpa.flammability, aiData.nfpa.instability, aiData.nfpa.special
+          aiData.nfpa.health, aiData.nfpa.flammability, aiData.nfpa.instability, aiData.nfpa.special,
+          normDept(user.dept) // PG = แผนกที่ยื่นขอ (ใช้กรองรายการสารเคมีที่แผนกรับผิดชอบ)
         ).run();
 
         await env.DB.prepare(`
