@@ -703,6 +703,7 @@
       <button type="button" class="nav-tab active" data-tab="requests">รายการคำขอทั้งหมด</button>
       <button type="button" class="nav-tab" data-tab="newChem">+ ยื่นขอสารเคมีใหม่</button>
       <button type="button" class="nav-tab" data-tab="existingChem">ขอเพิ่มปริมาณ / พื้นที่จัดเก็บ (สารเดิม)</button>
+      <button type="button" class="nav-tab hidden" id="navUsersTab" data-tab="users">จัดการผู้ใช้</button>
       <button type="button" class="nav-tab hidden" id="navEditorTab" data-tab="editor">ตรวจเอกสาร สอ.1 / NFPA</button>
     </nav>
 
@@ -913,6 +914,29 @@
           <div class="help-text" style="margin-bottom:10px;">หลังกดส่ง ระบบจะเปิดหน้าต่างให้กรอกข้อมูล Generate แบบฟอร์ม BEM (FAZ-BEM-00000-Z9002-A) และแนบเอกสารต่อทันที</div>
           <button type="submit" class="btn btn-primary" id="exSubmitBtn">ส่งคำขอ</button>
         </form>
+      </div>
+    </section>
+
+    <!-- TAB: USER MANAGEMENT (Safety = Admin) -->
+    <section id="tab-users" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">จัดการผู้ใช้งาน (Admin)</h2>
+            <p class="card-subtitle">เพิ่ม / แก้ไข / ลบ Username ของแต่ละแผนก — ประเภท: Safety (Admin), Store, ผู้ขอของแผนก</p>
+          </div>
+          <div class="action-row">
+            <button type="button" class="btn btn-primary btn-sm" id="addUserBtn">+ เพิ่มผู้ใช้</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="refreshUsersBtn">รีเฟรช</button>
+          </div>
+        </div>
+        <div class="toolbar"><input type="text" id="userSearchInput" placeholder="ค้นหา username, ชื่อ, แผนก..."></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Username</th><th>ชื่อ-นามสกุล</th><th>อีเมล</th><th>แผนก</th><th>ประเภท</th><th>จัดการ</th></tr></thead>
+            <tbody id="usersTableBody"><tr><td colspan="6" class="empty-state">กำลังโหลด...</td></tr></tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -1426,6 +1450,30 @@
     </div>
   </div>
 
+  <!-- USER MODAL -->
+  <div id="userModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:520px;">
+      <h3 style="margin:0 0 10px;" id="userModalTitle">เพิ่มผู้ใช้</h3>
+      <div id="userAlert" class="alert hidden"></div>
+      <form id="userForm" autocomplete="off">
+        <input type="hidden" id="umId">
+        <div class="form-grid">
+          <div class="form-group"><label for="umUsername">Username <span class="req-star">*</span></label><input type="text" id="umUsername" required maxlength="30" autocomplete="off"></div>
+          <div class="form-group"><label for="umPassword">รหัสผ่าน <span class="req-star" id="umPwStar">*</span></label><input type="password" id="umPassword" autocomplete="new-password" placeholder="อย่างน้อย 6 ตัวอักษร"><div class="help-text" id="umPwHelp"></div></div>
+          <div class="form-group"><label for="umFullName">ชื่อ-นามสกุล <span class="req-star">*</span></label><input type="text" id="umFullName" required></div>
+          <div class="form-group"><label for="umEmail">อีเมล <span class="req-star">*</span></label><input type="email" id="umEmail" required></div>
+          <div class="form-group"><label for="umType">ประเภทผู้ใช้ <span class="req-star">*</span></label>
+            <select id="umType"><option value="requester">ผู้ขอ (Requester) ของแผนก</option><option value="store">Store</option><option value="safety">Safety (Admin)</option></select></div>
+          <div class="form-group"><label for="umDept">รหัสแผนก <span class="req-star">*</span></label><input type="text" id="umDept" required placeholder="เช่น RST, TRW, STR, QST"><div class="help-text">ต้องตรงกับ Title ใน SharePoint List Sections และ PG ของสารเคมี</div></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="closeUserModalBtn">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary" id="saveUserBtn">บันทึก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- STORE CONFIRM MODAL -->
   <div id="storeModal" class="modal-backdrop hidden">
     <div class="modal-box" style="max-width:520px;">
@@ -1886,7 +1934,7 @@
       document.querySelectorAll('.nav-tab').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.tab === tabName);
       });
-      ['requests', 'newChem', 'existingChem', 'editor'].forEach(t => {
+      ['requests', 'newChem', 'existingChem', 'users', 'editor'].forEach(t => {
         $(`tab-${t}`).classList.toggle('hidden', t !== tabName);
       });
       // แท็บ "ตรวจเอกสาร สอ.1 / NFPA" แสดงเฉพาะตอนเปิดเอกสารอยู่ (Safety กดเปิดจากรายการ)
@@ -1894,6 +1942,7 @@
       hideAlert($('globalAlert'));
       if (tabName === 'requests') loadRequests();
       if (tabName === 'existingChem') loadChemicals();
+      if (tabName === 'users') loadUsers();
     }
 
     // --- Enter App ---
@@ -1910,6 +1959,7 @@
       document.querySelector('.nav-tab[data-tab="newChem"]').classList.toggle('hidden', isStore);
       document.querySelector('.nav-tab[data-tab="existingChem"]').classList.toggle('hidden', isStore);
       $('navEditorTab').classList.add('hidden');
+      $('navUsersTab').classList.toggle('hidden', currentUser.role !== 'safety');
       switchTab('requests');
     }
 
@@ -3561,6 +3611,81 @@
 
     $('btnReturnStage1').addEventListener('click', () => submitStage1Decision('RETURN'));
     $('btnSendBemStage1').addEventListener('click', () => submitStage1Decision('SEND_BEM'));
+
+    // --- จัดการผู้ใช้ (Safety = Admin) ---
+    let allUsers = [];
+    const USER_TYPE_LABEL = { safety: 'Safety (Admin)', store: 'Store', requester: 'ผู้ขอ' };
+    async function loadUsers() {
+      const tbody = $('usersTableBody');
+      try {
+        const data = await apiFetch('/api/admin/users');
+        allUsers = data.users || [];
+        renderUsers();
+      } catch (err) { tbody.innerHTML = `<tr><td colspan="6" class="empty-state">${escapeHtml(err.message)}</td></tr>`; }
+    }
+    function renderUsers() {
+      const q = ($('userSearchInput').value || '').trim().toLowerCase();
+      const list = allUsers.filter(u => !q || `${u.username} ${u.full_name} ${u.email} ${u.department}`.toLowerCase().includes(q));
+      $('usersTableBody').innerHTML = list.length ? list.map(u => `
+        <tr>
+          <td><strong>${escapeHtml(u.username)}</strong></td>
+          <td>${escapeHtml(u.full_name)}</td>
+          <td>${escapeHtml(u.email)}</td>
+          <td><span class="badge badge-cat">${escapeHtml(u.department)}</span></td>
+          <td>${USER_TYPE_LABEL[u.user_type] || u.user_type}</td>
+          <td><div class="action-row">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openUserModal(${u.id})">แก้ไข</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteUser(${u.id})">ลบ</button>
+          </div></td>
+        </tr>`).join('') : '<tr><td colspan="6" class="empty-state">ไม่พบผู้ใช้</td></tr>';
+    }
+    window.openUserModal = function(id) {
+      const u = id ? allUsers.find(x => x.id === id) : null;
+      hideAlert($('userAlert'));
+      $('userModalTitle').textContent = u ? `แก้ไขผู้ใช้ — ${u.username}` : 'เพิ่มผู้ใช้';
+      $('umId').value = u ? u.id : '';
+      $('umUsername').value = u ? u.username : '';
+      $('umPassword').value = '';
+      $('umPassword').required = !u;
+      $('umPwStar').classList.toggle('hidden', !!u);
+      $('umPwHelp').textContent = u ? 'เว้นว่างไว้ = ไม่เปลี่ยนรหัสผ่าน' : '';
+      $('umFullName').value = u ? u.full_name : '';
+      $('umEmail').value = u ? u.email : '';
+      $('umType').value = u ? u.user_type : 'requester';
+      $('umDept').value = u ? u.department : '';
+      $('userModal').classList.remove('hidden');
+    };
+    window.deleteUser = async function(id) {
+      const u = allUsers.find(x => x.id === id);
+      if (!u || !confirm(`ลบผู้ใช้ "${u.username}" (${u.full_name}) ใช่หรือไม่?\nคำขอเดิมที่ผู้ใช้นี้เคยยื่นจะยังอยู่ในระบบ`)) return;
+      try {
+        await apiFetch(`/api/admin/users?id=${id}`, { method: 'DELETE' });
+        showAlert($('globalAlert'), `ลบผู้ใช้ ${u.username} แล้ว`, 'success');
+        loadUsers();
+      } catch (err) { showAlert($('globalAlert'), err.message, 'danger'); }
+    };
+    $('addUserBtn').addEventListener('click', () => openUserModal(null));
+    $('refreshUsersBtn').addEventListener('click', loadUsers);
+    $('userSearchInput').addEventListener('input', renderUsers);
+    $('closeUserModalBtn').addEventListener('click', () => $('userModal').classList.add('hidden'));
+    $('umType').addEventListener('change', () => {
+      if ($('umType').value === 'store' && !$('umDept').value) $('umDept').value = 'STR';
+      if ($('umType').value === 'safety' && !$('umDept').value) $('umDept').value = 'QST';
+    });
+    $('userForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = $('saveUserBtn'); btn.disabled = true;
+      const id = $('umId').value;
+      try {
+        await apiFetch('/api/admin/users', { method: id ? 'PUT' : 'POST', body: JSON.stringify({
+          id: id ? Number(id) : undefined, username: $('umUsername').value.trim(), password: $('umPassword').value,
+          full_name: $('umFullName').value.trim(), email: $('umEmail').value.trim(), department: $('umDept').value.trim(), user_type: $('umType').value }) });
+        $('userModal').classList.add('hidden');
+        showAlert($('globalAlert'), id ? 'บันทึกการแก้ไขผู้ใช้แล้ว' : 'เพิ่มผู้ใช้แล้ว', 'success');
+        loadUsers();
+      } catch (err) { showAlert($('userAlert'), err.message, 'danger'); }
+      finally { btn.disabled = false; }
+    });
 
     // Store: ยืนยันปริมาณคงเหลือ
     window.openStoreModal = async function(reqId) {
