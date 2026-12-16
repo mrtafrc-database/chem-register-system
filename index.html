@@ -2436,7 +2436,7 @@
       const base = row.top + 10;
       const cellText = (i, text) => put(p2, text, C[i] + 3, base);
       const cellLines = (i, text) => {
-        // ตัดบรรทัดตามคำไทย (Intl.Segmenter) ไม่ตัดกลางคำ บรรทัดที่ 2 อยู่ใต้บรรทัดแรก (ทับเส้นล่างได้)
+        // ตัดบรรทัดตามคำไทย (Intl.Segmenter) ไม่ตัดกลางคำ ขึ้นบรรทัดใหม่เมื่อเต็มความกว้างช่อง (ไม่ล้นไปช่องถัดไป) บรรทัดถัดไปอยู่ใต้บรรทัดแรก
         const maxW = C[i + 1] - C[i] - 6;
         const clean = String(text || '').replace(/\s+/g, ' ').trim();
         if (!clean) return;
@@ -2454,7 +2454,7 @@
         const lines = [''];
         for (const u of units) {
           const cur = lines[lines.length - 1];
-          if (cur && font.widthOfTextAtSize(cur + u, BEM_FONT_SIZE) > maxW && lines.length < 2) lines.push(u.trimStart());
+          if (cur && font.widthOfTextAtSize(cur + u, BEM_FONT_SIZE) > maxW && lines.length < 8) lines.push(u.trimStart());
           else lines[lines.length - 1] = cur + u;
         }
         lines.forEach((ln, k) => put(p2, ln.trim(), C[i] + 3, base + k * 10.5));
@@ -2701,7 +2701,8 @@
         sub.classList.add('hidden');
       }
       $('s1BemSdsNo').value = r.bem_sds_no || '';
-      $('s1ReviewNote').value = r.review_note || '';
+      // รอบตรวจใหม่ (แผนกส่งเอกสารกลับมา / ส่ง BEM แล้ว) ล้าง Remark เดิม ไม่ให้ติดคอมเมนต์ของรอบก่อน
+      $('s1ReviewNote').value = (r.status === 'PENDING_SAFETY_REVIEW' || r.status === 'PENDING_BEM_APPROVAL') ? '' : (r.review_note || '');
 
       const ghsCodes = safeJsonParse(r.ghs_codes_json, []);
       renderGhsPicker('s1GhsPicker', ghsCodes);
