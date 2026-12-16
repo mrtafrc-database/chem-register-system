@@ -980,12 +980,7 @@ export default {
           return json({ error: `ยังไม่ได้แนบเอกสาร: ${missing.map(k => DOC_LABELS[k]).join(' / ')}` }, 400);
         }
         const form = body.bem_form && typeof body.bem_form === 'object' ? body.bem_form : {};
-        // รอบแรกบังคับกรอกข้อมูลฟอร์ม BEM; รอบถัดไป (เคยบันทึกไว้แล้ว) ไม่บังคับ
-        const prevBem: any = parseJson(reqRow.bem_form_json, {});
-        const hadBemData = !!(String(prevBem.position || '').trim() && String(prevBem.storage_area || '').trim());
-        if (requestedDocs.includes('bem_form') && !hadBemData && (!String(form.position || '').trim() || !String(form.storage_area || '').trim())) {
-          return json({ error: 'กรุณากรอกข้อมูลแบบฟอร์ม BEM ให้ครบ (อย่างน้อย ตำแหน่ง และ พื้นที่จัดเก็บ)' }, 400);
-        }
+        // ไม่บังคับกรอกข้อมูลฟอร์ม BEM ในระบบ: แผนกอาจกรอก/เซ็นและสแกนแบบฟอร์มเองแล้วแนบไฟล์ (ต้องแนบไฟล์ bem_form ตามรายการที่ขอ)
 
         const chem: any = await env.DB.prepare('SELECT drive_folder_id FROM chemicals WHERE id = ?').bind(reqRow.chemical_id).first();
         const submitted: any[] = parseJson<any[]>(reqRow.submitted_docs_json, [])
