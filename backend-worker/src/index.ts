@@ -174,7 +174,7 @@ function renderEmail(env: Env, p: Record<string, any>) {
   if (!meta) throw new Error(`Unknown email decision: ${p.decision}`);
   const th = EMAIL_THEMES[meta.theme];
   const appUrl = env.APP_URL || `${env.FRONTEND_ORIGIN}/chem-register-system/`;
-  const FONT = "font-family:'Segoe UI',Tahoma,Arial,sans-serif;";
+  const FONT = 'font-family:Tahoma,Geneva,sans-serif;';
   const decision = String(p.decision);
   const isExisting = isExistingFlow(p.requestType);
   const existingLabel = p.requestType === 'EXISTING_AREA' ? 'ขอเพิ่มพื้นที่จัดเก็บ' : 'ขอเพิ่มปริมาณสูงสุด (Max Order)';
@@ -285,6 +285,9 @@ function renderEmail(env: Env, p: Record<string, any>) {
 <tr><td style="background:#F9FAFB;padding:14px 28px;border-top:1px solid #E5E7EB;color:#9CA3AF;font-size:12px;${FONT}">อีเมลนี้ส่งอัตโนมัติจากระบบลงทะเบียน-สั่งซื้อสารเคมี กรุณาอย่าตอบกลับ</td></tr>
 </table></div>`;
 
+  // บังคับฟอนต์ Tahoma ทุกองค์ประกอบ (ตารางในอีเมลบางโปรแกรมไม่สืบทอดฟอนต์จากตัวแม่) ขนาดตัวอักษรคงตามเดิม
+  const finalHtml = html.replace(/style="/g, 'style="font-family:Tahoma,Geneva,sans-serif;');
+
   const safety = env.SAFETY_EMAIL || '';
   return {
     event: meta.event,
@@ -293,7 +296,7 @@ function renderEmail(env: Env, p: Record<string, any>) {
     to: meta.toSafety ? safety : (meta.toStore ? '' : (p.to || '')),
     cc: meta.toSafety ? '' : safety,
     subject: `${meta.subject} ${p.chemicalName ? p.chemicalName + ' — ' : ''}เลขคำขอ ${p.requestId}`,
-    html
+    html: finalHtml
   };
 }
 
@@ -909,7 +912,8 @@ export default {
         }
 
         // สารเดิม: ส่งเอกสารครั้งแรกต้องผ่าน Store ยืนยันปริมาณคงเหลือก่อน แล้วจึงถึง Safety
-        const toStore = isExistingFlow(reqRow.request_type) && !reqRow.store_confirmed_at;
+        // เฉพาะขอเพิ่มปริมาณ (Max Order) ต้องผ่าน Store ยืนยันปริมาณคงเหลือ; ขอเพิ่มพื้นที่จัดเก็บส่งถึง Safety ได้เลย
+        const toStore = reqRow.request_type === 'EXISTING_INCREASE' && !reqRow.store_confirmed_at;
         const nextStatus = toStore ? 'PENDING_STORE_CONFIRM' : 'PENDING_SAFETY_REVIEW';
         await env.DB.prepare(`
           UPDATE requests SET
