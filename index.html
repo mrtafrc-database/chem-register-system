@@ -2253,10 +2253,10 @@
 
       // เขียนข้อความหนึ่งบรรทัด ย่อขนาดอัตโนมัติให้พอดีความกว้าง
       // เขียนข้อความหนึ่งบรรทัด ขนาดล็อกที่ BEM_FONT_SIZE (Tahoma 11) ไม่ย่อ ไม่ตัด — ถ้ายาวเกินช่องให้ทับได้
-      const put = (page, text, x, top) => {
+      const put = (page, text, x, top, size) => {
         text = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
         if (!text) return;
-        page.drawText(text, { x, y: page.getHeight() - top, size: BEM_FONT_SIZE, font, color: ink });
+        page.drawText(text, { x, y: page.getHeight() - top, size: size || BEM_FONT_SIZE, font, color: ink });
       };
       const field = (key, value) => {
         const c = BEM_P1_FIELDS[key];
@@ -2328,7 +2328,19 @@
       const tick = i => check(p2, row.top + 2, (C[i] + C[i + 1]) / 2 - 6.25);
       cellText(0, '1');
       cellLines(1, r.chemical_name);
-      cellText(2, r.item_number || '');
+      // SAP NO.: ช่องแคบ จึงลดขนาดตัวอักษรและแบ่งเป็น 2 บรรทัด (ครึ่งแรก / ครึ่งหลัง) ไม่ให้ล้นไปทับช่องประเภทสารเคมี
+      {
+        const sap = String(r.item_number || '').replace(/\s+/g, '');
+        if (sap) {
+          const cut = Math.ceil(sap.length / 2);
+          let size = 8.5;
+          const maxW = C[3] - C[2] - 5;
+          const widest = Math.max(font.widthOfTextAtSize(sap.slice(0, cut), size), font.widthOfTextAtSize(sap.slice(cut), size));
+          if (widest > maxW) size = Math.max(5.5, size * maxW / widest);
+          put(p2, sap.slice(0, cut), C[2] + 2.5, row.top + 8.5, size);
+          put(p2, sap.slice(cut), C[2] + 2.5, row.top + 17.5, size);
+        }
+      }
       if (cat === 'HAZARDOUS_CHEMICAL') tick(3);
       if (cat === 'HAZARDOUS_SUBSTANCE') tick(4);
       if (cat === 'FLAMMABLE') tick(5);
