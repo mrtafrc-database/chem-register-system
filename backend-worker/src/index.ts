@@ -497,7 +497,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const corsHeaders = {
       'Access-Control-Allow-Origin': env.FRONTEND_ORIGIN || '*',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization'
     };
     if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
@@ -557,6 +557,104 @@ export default {
       // ตรวจสอบสิทธิ์ทุก Endpoint ถัดจากนี้
       const user = await verifyJwt(req, env.JWT_SECRET);
       if (!user) return json({ error: 'Unauthorized' }, 401);
+      // ใช้ข้อมูลล่าสุดจากฐานข้อมูลเสมอ: ผู้ใช้ที่ถูกลบจะใช้งานต่อไม่ได้ และการแก้สิทธิ์/แผนกมีผลทันที (ไม่ต้องรอ token หมดอายุ)
+      {
+        const u: any = await env.DB.prepare('SELECT id, full_name, email, department, role, is_store FROM users WHERE id = ?').bind(user.id).first();
+        if (!u) return json({ error: 'Unauthorized' }, 401);
+        user.role = u.is_store ? 'store' : u.role;
+        user.dept = u.department; user.name = u.full_name; user.email = u.email;
+      }
+
+      // ===== จัดการผู้ใช้ (เฉพาะ Safety = Admin) =====
+      if (path === '/api/admin/users') {
+        if (user.role !== 'safety') return json({ error: 'Forbidden' }, 403);
+        const typeOf = (u: any) => (u.role === 'safety' ? 'safety' : u.is_store ? 'store' : 'requester');
+        const readFields = (b: any) => {
+          const userType = ['safety', 'store', 'requester'].includes(b.user_type) ? b.user_type : '';
+          return {
+            username: String(b.username || '').trim(),
+            password: String(b.password || ''),
+            full_name: String(b.full_name || '').trim(),
+            email: String(b.email || '').trim(),
+            department: normDept(b.department),
+            userType
+          };
+        };
+        const validate = (f: ReturnType<typeof readFields>, isCreate: boolean): string | null => {
+          if (isCreate || f.username) {
+            if (!/^[A-Za-z0-9._-]{3,30}$/.test(f.username)) return 'Username ต้องเป็นตัวอักษรอังกฤษ/ตัวเลข/._- ยาว 3–30 ตัว';
+          }
+          if (isCreate && f.password.length < 6) return 'รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร';
+          if (!isCreate && f.password && f.password.length < 6) return 'รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร';
+          if (!f.full_name) return 'กรุณากรอกชื่อ-นามสกุล';
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) return 'อีเมลไม่ถูกต้อง';
+          if (!f.userType) return 'กรุณาเลือกประเภทผู้ใช้';
+          if (!f.department) return 'กรุณากรอกรหัสแผนก';
+          return null;
+        };
+        const activeSafetyCount = async (excludeId: number) =>
+          Number(((await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'safety' AND id != ?").bind(excludeId).first()) as any)?.n || 0);
+
+        if (req.method === 'GET') {
+          const { results } = await env.DB.prepare(
+            'SELECT id, username, full_name, email, department, role, is_store, created_at FROM users ORDER BY role DESC, department ASC, username ASC'
+          ).all();
+          return json({ users: (results as any[]).map(u => ({ ...u, user_type: typeOf(u) })) });
+        }
+
+        if (req.method === 'POST') {
+          const f = readFields(await req.json());
+          const err = validate(f, true);
+          if (err) return json({ error: err }, 400);
+          const dup = await env.DB.prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)').bind(f.username).first();
+          if (dup) return json({ error: 'Username นี้ถูกใช้แล้ว' }, 409);
+          const salt = crypto.randomUUID();
+          const hash = await hashPassword(f.password, salt);
+          await env.DB.prepare(
+            'INSERT INTO users (username, password_hash, salt, full_name, email, department, role, is_store) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+          ).bind(f.username, hash, salt, f.full_name, f.email, f.department, f.userType === 'safety' ? 'safety' : 'requester', f.userType === 'store' ? 1 : 0).run();
+          return json({ ok: true });
+        }
+
+        if (req.method === 'PUT') {
+          const b: any = await req.json();
+          const id = Number(b.id);
+          const target: any = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+          if (!target) return json({ error: 'ไม่พบผู้ใช้' }, 404);
+          const f = readFields(b);
+          const err = validate(f, false);
+          if (err) return json({ error: err }, 400);
+          const dup = await env.DB.prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND id != ?').bind(f.username, id).first();
+          if (dup) return json({ error: 'Username นี้ถูกใช้แล้ว' }, 409);
+          if (target.role === 'safety' && f.userType !== 'safety' && (await activeSafetyCount(id)) === 0) {
+            return json({ error: 'ต้องมีผู้ใช้ Safety (Admin) อย่างน้อย 1 คน' }, 400);
+          }
+          if (target.id === user.id && f.userType !== 'safety') return json({ error: 'ไม่สามารถเปลี่ยนสิทธิ์ของบัญชีที่กำลังใช้งานอยู่ได้' }, 400);
+          const role = f.userType === 'safety' ? 'safety' : 'requester';
+          const isStore = f.userType === 'store' ? 1 : 0;
+          if (f.password) {
+            const salt = crypto.randomUUID();
+            const hash = await hashPassword(f.password, salt);
+            await env.DB.prepare('UPDATE users SET username=?, password_hash=?, salt=?, full_name=?, email=?, department=?, role=?, is_store=? WHERE id=?')
+              .bind(f.username, hash, salt, f.full_name, f.email, f.department, role, isStore, id).run();
+          } else {
+            await env.DB.prepare('UPDATE users SET username=?, full_name=?, email=?, department=?, role=?, is_store=? WHERE id=?')
+              .bind(f.username, f.full_name, f.email, f.department, role, isStore, id).run();
+          }
+          return json({ ok: true });
+        }
+
+        if (req.method === 'DELETE') {
+          const id = Number(url.searchParams.get('id'));
+          const target: any = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+          if (!target) return json({ error: 'ไม่พบผู้ใช้' }, 404);
+          if (target.id === user.id) return json({ error: 'ไม่สามารถลบบัญชีที่กำลังใช้งานอยู่ได้' }, 400);
+          if (target.role === 'safety' && (await activeSafetyCount(id)) === 0) return json({ error: 'ต้องมีผู้ใช้ Safety (Admin) อย่างน้อย 1 คน' }, 400);
+          await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id).run();
+          return json({ ok: true });
+        }
+        return json({ error: 'Method Not Allowed' }, 405);
+      }
 
       // [GET] /api/requests — ดึงรายการคำขอ (Safety เห็นทั้งหมด / Requester เห็นทั้งแผนกของตัวเอง)
       if (path === '/api/requests' && req.method === 'GET') {
