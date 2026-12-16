@@ -2318,11 +2318,11 @@
         // กรอก/สร้างแบบฟอร์ม BEM เฉพาะเมื่อ Safety ขอแบบฟอร์ม BEM ในรอบนี้ (รอบถัดไปที่ขอแค่เอกสารอื่น ไม่ต้องทำ BEM ซ้ำ)
         const needBem = docs.includes('bem_form');
         // รอบแรก (ยังไม่เคยบันทึกข้อมูลฟอร์ม BEM) บังคับกรอก; รอบถัดไปไม่บังคับ เพราะอาจแก้ไฟล์เดิมนอกระบบแล้วแนบกลับมาได้เลย
-        dmBemRequired = needBem && !(prev.position && prev.storage_area);
+        dmBemRequired = false; // ไม่บังคับกรอก: แผนกที่มีแบบฟอร์ม BEM กรอกและสแกนไว้แล้ว แนบไฟล์ส่งได้เลย
         document.querySelectorAll('#dmBemSection .req-star').forEach(el => el.classList.toggle('hidden', !dmBemRequired));
         $('dmBemHeading').textContent = dmBemRequired
           ? '1. ข้อมูลเพิ่มเติมสำหรับแบบฟอร์ม BEM'
-          : '1. ข้อมูลแบบฟอร์ม BEM (ไม่บังคับ — กรอก/แก้เมื่อต้องการ Generate แบบฟอร์มใหม่ หรือแนบไฟล์ที่แก้ไขแล้วด้านล่างได้เลย)';
+          : '1. ข้อมูลแบบฟอร์ม BEM (ไม่บังคับ — ถ้ามีแบบฟอร์มที่กรอกและเซ็นแล้ว ข้ามหัวข้อนี้และแนบไฟล์ในหัวข้อ 2 ได้เลย กรอกเฉพาะเมื่อต้องการให้ระบบ Generate แบบฟอร์มให้)';
         $('dmBemSection').classList.toggle('hidden', !needBem);
         $('dmFilesTitle').textContent = needBem ? '2. แนบเอกสาร' : 'แนบเอกสารที่ Safety ขอ';
         $('dmFiles').innerHTML = docs.map(k => `
