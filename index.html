@@ -1889,6 +1889,8 @@
       ['requests', 'newChem', 'existingChem', 'editor'].forEach(t => {
         $(`tab-${t}`).classList.toggle('hidden', t !== tabName);
       });
+      // แท็บ "ตรวจเอกสาร สอ.1 / NFPA" แสดงเฉพาะตอนเปิดเอกสารอยู่ (Safety กดเปิดจากรายการ)
+      $('navEditorTab').classList.toggle('hidden', tabName !== 'editor');
       hideAlert($('globalAlert'));
       if (tabName === 'requests') loadRequests();
       if (tabName === 'existingChem') loadChemicals();
