@@ -819,7 +819,8 @@ export default {
 
         if (isNew) {
           if (decision === 'APPROVE') {
-            if (reqRow.status === 'PENDING_SAFETY_REVIEW') {
+            // Safety ปรับประเภทเป็น General ระหว่างตรวจเอกสาร -> ไม่ต้องผ่าน BEM กด Approve ได้เลย
+            if (reqRow.status === 'PENDING_SAFETY_REVIEW' && !isGeneral) {
               return json({ error: 'ต้องกด "รอ BEM อนุมัติ" ก่อน แล้วจึงกด Approve เมื่อ BEM อนุมัติแล้ว' }, 400);
             }
             if (reqRow.status === 'PENDING_SAFETY_STAGE1' && !isGeneral) {
