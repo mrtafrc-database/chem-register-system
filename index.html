@@ -19,9 +19,10 @@
       --border-light: #e2e8f0;
       --ink: #0f172a;
       --muted: #475569;
-      --brand: #0066cc;
-      --brand-hover: #0052a3;
-      --brand-soft: #e0f2fe;
+      --brand: #007a7a;            /* Siemens petrol (เข้มขึ้นเล็กน้อยให้ตัวอักษรขาวอ่านชัด) */
+      --brand-hover: #006060;
+      --brand-soft: #e0f5f5;
+      --siemens-dark: #000028;     /* Siemens deep blue */
       --accent: #009999;
       --danger: #dc2626;
       --danger-soft: #fef2f2;
@@ -55,7 +56,8 @@
 
     /* Header */
     .topbar {
-      background: #0f172a;
+      background: var(--siemens-dark);
+      border-bottom: 3px solid var(--accent);
       color: #ffffff;
       padding: 12px 24px;
       display: flex;
@@ -123,7 +125,7 @@
 
     /* Container & Layout */
     .container {
-      max-width: 1240px;
+      max-width: 1520px;
       margin: 0 auto;
       padding: 24px 16px 48px;
     }
@@ -273,7 +275,7 @@
     .alert-danger { background: var(--danger-soft); border-color: var(--danger-border); color: #991b1b; }
     .alert-warning { background: var(--warning-soft); border-color: var(--warning-border); color: #92400e; }
     .alert-success { background: var(--success-soft); border-color: var(--success-border); color: #166534; }
-    .alert-info { background: var(--brand-soft); border-color: #bae6fd; color: #075985; }
+    .alert-info { background: var(--brand-soft); border-color: #99d6d6; color: #00504f; }
 
     /* Badges */
     .badge {
@@ -300,6 +302,37 @@
     .badge-maximo { background: #e0e7ff; color: #3730a3; }
     .badge-nfpa { background: #dbeafe; color: #1e40af; }
     .badge-completed { background: #dcfce7; color: #166534; }
+    /* สีตามสถานะ (ใช้ทั้งป้ายในตารางและ Dashboard ด้านซ้าย) */
+    .badge-st-PENDING_SAFETY_STAGE1 { background: #fef3c7; color: #92400e; }
+    .badge-st-REQUEST_DOCUMENTS { background: #ffedd5; color: #9a3412; }
+    .badge-st-PENDING_STORE_CONFIRM { background: #e0f2fe; color: #075985; }
+    .badge-st-PENDING_SAFETY_REVIEW { background: #e0e7ff; color: #3730a3; }
+    .badge-st-PENDING_BEM_APPROVAL { background: #ede9fe; color: #5b21b6; }
+    .badge-st-APPROVED_WAITING_MAXIMO { background: #dbeafe; color: #1e40af; }
+    .badge-st-WAITING_SAFETY_NFPA { background: #ccfbf1; color: #115e59; }
+    .badge-st-REVISION_REQUIRED { background: #fce7f3; color: #9d174d; }
+    .badge-st-REJECTED { background: #fee2e2; color: #991b1b; }
+    .badge-st-COMPLETED { background: #dcfce7; color: #166534; }
+    table.data-table [class*="badge-st-"] { white-space: normal; max-width: 150px; line-height: 1.35; border-radius: 12px; text-align: left; }
+
+    /* Dashboard หน้าแรก (ด้านซ้าย) */
+    .dash-wrap { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+    .dash-side { flex: 0 0 290px; max-width: 100%; display: flex; flex-direction: column; gap: 14px; }
+    .dash-main { flex: 999 1 560px; min-width: 0; }
+    .dash-box { background: var(--surface); border: 1px solid var(--border-light); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 12px; }
+    .dash-title { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .4px; padding: 0 8px 8px; }
+    .dash-item { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: transparent; border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13.5px; color: var(--ink); cursor: pointer; text-align: left; }
+    .dash-item:hover { background: var(--surface-alt); }
+    .dash-item.active { background: var(--brand-soft); font-weight: 700; box-shadow: inset 3px 0 0 var(--brand); }
+    .dash-item .dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px; }
+    .dash-item .lbl { flex: 1 1 auto; line-height: 1.3; }
+    .dash-item .cnt { min-width: 26px; text-align: center; border-radius: 999px; padding: 1px 8px; font-size: 12.5px; font-weight: 700; }
+    .dash-item.zero { color: #94a3b8; }
+    .dash-todo { background: #fffbeb; border-color: #fde68a; }
+    .dash-todo .dash-title { color: #92400e; }
+    .dash-todo .dash-item { background: #fff; border: 1px solid #fde68a; margin-bottom: 6px; }
+    .dash-todo .dash-item .cnt { font-size: 16px; padding: 0 4px; background: transparent !important; }
+    .dash-clear { font-size: 13px; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 9px 12px; margin: 0 2px; }
     .badge-cat { background: #f1f5f9; color: #334155; border: 1px solid var(--border); }
     .badge-flam { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
 
@@ -711,6 +744,9 @@
 
     <!-- TAB 1: REQUESTS LIST -->
     <section id="tab-requests">
+      <div class="dash-wrap">
+      <aside class="dash-side" id="dashSide" aria-label="สรุปสถานะ"></aside>
+      <div class="dash-main">
       <div class="card">
         <div class="card-header">
           <div>
@@ -758,6 +794,8 @@
             </tbody>
           </table>
         </div>
+      </div>
+      </div>
       </div>
     </section>
 
@@ -1534,16 +1572,16 @@
     };
 
     const STATUS_MAP = {
-      PENDING_SAFETY_STAGE1: { text: 'รอ Safety ตรวจสอบ', cls: 'badge-pending' },
-      REQUEST_DOCUMENTS: { text: 'Request Documents — รอแผนกส่งเอกสาร', cls: 'badge-revision' },
-      PENDING_STORE_CONFIRM: { text: 'รอ Store ยืนยันปริมาณคงเหลือ', cls: 'badge-pending' },
-      PENDING_SAFETY_REVIEW: { text: 'รอ Safety ตรวจสอบอีกครั้ง', cls: 'badge-pending' },
-      PENDING_BEM_APPROVAL: { text: 'รออนุมัติจาก BEM', cls: 'badge-maximo' },
-      REVISION_REQUIRED: { text: 'ตีกลับแก้ไข', cls: 'badge-revision' },
-      REJECTED: { text: 'ไม่อนุมัติ', cls: 'badge-rejected' },
-      APPROVED_WAITING_MAXIMO: { text: 'อนุมัติแล้ว — รอสั่งซื้อ/เลข Maximo', cls: 'badge-maximo' },
-      WAITING_SAFETY_NFPA: { text: 'รอ Safety ทำป้าย NFPA', cls: 'badge-nfpa' },
-      COMPLETED: { text: 'เสร็จสมบูรณ์', cls: 'badge-completed' }
+      PENDING_SAFETY_STAGE1: { text: 'รอ Safety ตรวจสอบ', cls: 'badge-st-PENDING_SAFETY_STAGE1' },
+      REQUEST_DOCUMENTS: { text: 'รอแผนกส่งเอกสาร', cls: 'badge-st-REQUEST_DOCUMENTS' },
+      PENDING_STORE_CONFIRM: { text: 'รอ Store ยืนยันปริมาณคงเหลือ', cls: 'badge-st-PENDING_STORE_CONFIRM' },
+      PENDING_SAFETY_REVIEW: { text: 'รอ Safety ตรวจสอบอีกครั้ง', cls: 'badge-st-PENDING_SAFETY_REVIEW' },
+      PENDING_BEM_APPROVAL: { text: 'รออนุมัติจาก BEM', cls: 'badge-st-PENDING_BEM_APPROVAL' },
+      REVISION_REQUIRED: { text: 'ตีกลับแก้ไข', cls: 'badge-st-REVISION_REQUIRED' },
+      REJECTED: { text: 'ไม่อนุมัติ', cls: 'badge-st-REJECTED' },
+      APPROVED_WAITING_MAXIMO: { text: 'อนุมัติแล้ว — รอสั่งซื้อ/เลข Maximo', cls: 'badge-st-APPROVED_WAITING_MAXIMO' },
+      WAITING_SAFETY_NFPA: { text: 'รอ Safety ทำป้าย NFPA', cls: 'badge-st-WAITING_SAFETY_NFPA' },
+      COMPLETED: { text: 'เสร็จสมบูรณ์', cls: 'badge-st-COMPLETED' }
     };
 
     const DOC_LABELS = {
@@ -2002,7 +2040,51 @@
       }
     }
 
+    // --- Dashboard สถานะด้านซ้าย ---
+    const STATUS_COLORS = {
+      PENDING_SAFETY_STAGE1: ['#F59E0B', '#FEF3C7', '#92400E'], REQUEST_DOCUMENTS: ['#EA580C', '#FFEDD5', '#9A3412'],
+      PENDING_STORE_CONFIRM: ['#0EA5E9', '#E0F2FE', '#075985'], PENDING_SAFETY_REVIEW: ['#6366F1', '#E0E7FF', '#3730A3'],
+      PENDING_BEM_APPROVAL: ['#8B5CF6', '#EDE9FE', '#5B21B6'], APPROVED_WAITING_MAXIMO: ['#2563EB', '#DBEAFE', '#1E40AF'],
+      WAITING_SAFETY_NFPA: ['#0D9488', '#CCFBF1', '#115E59'], REVISION_REQUIRED: ['#DB2777', '#FCE7F3', '#9D174D'],
+      REJECTED: ['#DC2626', '#FEE2E2', '#991B1B'], COMPLETED: ['#16A34A', '#DCFCE7', '#166534']
+    };
+    // สถานะที่ "รอฉัน" ดำเนินการ ตามบทบาท
+    const MY_TODO_STATUSES = {
+      safety: ['PENDING_SAFETY_STAGE1', 'PENDING_SAFETY_REVIEW', 'PENDING_BEM_APPROVAL', 'WAITING_SAFETY_NFPA'],
+      store: ['PENDING_STORE_CONFIRM'],
+      requester: ['REQUEST_DOCUMENTS', 'APPROVED_WAITING_MAXIMO', 'REVISION_REQUIRED']
+    };
+    function renderDashboard() {
+      const side = $('dashSide');
+      if (!side || !currentUser) return;
+      const counts = {};
+      allRequests.forEach(r => { counts[r.status] = (counts[r.status] || 0) + 1; });
+      const active = $('reqStatusFilter').value;
+      const item = (key, label, count, colorKey) => {
+        const c = STATUS_COLORS[colorKey];
+        return `<button type="button" class="dash-item${active === key ? ' active' : ''}${count ? '' : ' zero'}" data-status="${key}">` +
+          `<span class="dot" style="background:${c ? c[0] : 'var(--brand)'}"></span><span class="lbl">${escapeHtml(label)}</span>` +
+          `<span class="cnt" style="background:${c ? c[1] : 'var(--brand)'};color:${c ? c[2] : '#fff'}">${count}</span></button>`;
+      };
+      const todoKeys = (MY_TODO_STATUSES[currentUser.role] || MY_TODO_STATUSES.requester).filter(k => counts[k]);
+      const todoHtml = todoKeys.length
+        ? todoKeys.map(k => item(k, STATUS_MAP[k].text, counts[k], k)).join('')
+        : '<div class="dash-clear">✓ ไม่มีงานค้างที่รอคุณดำเนินการ</div>';
+      const order = Object.keys(STATUS_COLORS);
+      const allItem = `<button type="button" class="dash-item${active === '' ? ' active' : ''}" data-status=""><span class="dot" style="background:var(--brand)"></span><span class="lbl">ทั้งหมด</span><span class="cnt" style="background:var(--brand);color:#fff">${allRequests.length}</span></button>`;
+      side.innerHTML =
+        `<div class="dash-box dash-todo"><div class="dash-title">งานที่รอฉันดำเนินการ</div>${todoHtml}</div>` +
+        `<div class="dash-box"><div class="dash-title">สถานะคำขอ</div>${allItem}${order.map(k => item(k, STATUS_MAP[k].text, counts[k] || 0, k)).join('')}</div>`;
+    }
+    document.addEventListener('click', e => {
+      const b = e.target.closest && e.target.closest('.dash-item[data-status]');
+      if (!b) return;
+      $('reqStatusFilter').value = b.dataset.status;
+      renderRequestsTable();
+    });
+
     function renderRequestsTable() {
+      renderDashboard();
       const tbody = $('requestsTableBody');
       const q = $('reqSearchInput').value.trim().toLowerCase();
       const statusF = $('reqStatusFilter').value;
