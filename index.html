@@ -3202,7 +3202,7 @@
       const nfpaRow = (numId, label, descId, fill, color) => row(
         cell(nc[0], para(run(txt(numId), { b: true, px: 17, color }), { align: 'center' }), { fill, v: 'center' }) +
         cell(nc[1], para(run(label, { b: true, px: 16, color })), { fill, v: 'center' }) +
-        cell(nc[2], para(run(txt(descId), { px: 15, color })), { fill, v: 'center' }), 420);
+        cell(nc[2], para(run(txt(descId), { px: 15, color })), { fill, v: 'center' }), 360);
       const nfpaTbl = table(nc,
         row(cell(W, para(run('NFPA', { b: true, px: 18 }), { align: 'center' }), { span: 3 })) +
         nfpaRow('pvHealth', 'Health', 'pvHealthDesc', '0066FF', 'FFFFFF') +
@@ -3235,30 +3235,34 @@
             cell(mc[2], para(run('PPE', { b: true, px: 15 }), { align: 'center' }))) +
         row(cell(mc[0], para(ghsInner, { align: 'center' }), { v: 'center' }) +
             cell(mc[1], para(qrInner, { align: 'center' }), { v: 'center' }) +
-            cell(mc[2], ppeParas.join(''), { v: 'center' }), 2000));
+            cell(mc[2], ppeParas.join(''), { v: 'center' }), 1800));
 
-      // 4) Emergency procedures
+      // 4) Emergency procedures — แต่ละคอลัมน์เป็นเซลล์เดียวที่ข้อความไหลต่อกันเอง (ไม่ใช้ vMerge / ไม่ fix ความสูง)
+      //    จึงแก้ไขใน Word ง่าย และไม่เลื่อนไปหน้า 2 เมื่อข้อความยาวต่างกัน
       const ec = [pct(52), W - pct(52)];
-      const sub = (label, id) => para(run(label + ' ', { b: true, px: 13 }) + run(txt(id), { px: 13 }), { line: 276 });
-      const rule = (h, last) => `<w:p><w:pPr>${last ? '' : '<w:pBdr><w:bottom w:val="single" w:sz="16" w:space="1" w:color="000000"/></w:pBdr>'}<w:spacing w:before="0" w:after="0" w:line="${h}" w:lineRule="exact"/></w:pPr></w:p>`;
+      const emTexts = ['pvEye', 'pvSkin', 'pvIngestion', 'pvInhalation', 'pvWarning', 'pvFire', 'pvSpill'].map(txt);
+      const emLen = Math.max(
+        emTexts.slice(0, 4).reduce((a, t) => a + Math.ceil(t.length / 55) + 1, 0),
+        emTexts.slice(4).reduce((a, t) => a + Math.ceil(t.length / 50) + 1, 0));
+      const EP = emLen > 30 ? 10 : emLen > 24 ? 11 : emLen > 18 ? 12 : 13; // ย่อฟอนต์อัตโนมัติถ้าข้อความยาว
+      const IND = '<w:ind w:left="110" w:right="110"/>';
+      const hp = (t, first) => `<w:p><w:pPr>${first ? '' : '<w:pBdr><w:top w:val="single" w:sz="16" w:space="0" w:color="000000"/></w:pBdr>'}<w:shd w:val="clear" w:color="auto" w:fill="E7E6E6"/><w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>${run(t, { b: true, px: 15, color: 'FF0000' })}</w:p>`;
+      const bp = (inner, last) => `<w:p><w:pPr>${last ? '' : '<w:pBdr><w:bottom w:val="single" w:sz="16" w:space="3" w:color="000000"/></w:pBdr>'}${IND}<w:spacing w:before="50" w:after="${last ? 50 : 70}" w:line="260" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr>${inner}</w:p>`;
+      const subP = (label, id, last) => bp(run(label + ' ', { b: true, px: EP }) + run(txt(id), { px: EP }), last);
       const leftCell = cell(ec[0],
-        sub('EYE :', 'pvEye') + rule(1100) +
-        sub('SKIN :', 'pvSkin') + rule(1100) +
-        sub('INGESTION :', 'pvIngestion') + rule(800) +
-        sub('INHALATION :', 'pvInhalation') + rule(800, true), { vm: 'restart' });
-      const contCell = cell(ec[0], para(''), { vm: 'cont' });
-      const headCell = t => cell(ec[1], para(run(t, { b: true, px: 15, color: 'FF0000' }), { align: 'center' }), { fill: 'E7E6E6' });
-      const bodyCell = id => cell(ec[1], para(run(txt(id), { px: 13 }), { line: 276 }));
+        hp('FIRST AID', true) +
+        subP('EYE :', 'pvEye') + subP('SKIN :', 'pvSkin') + subP('INGESTION :', 'pvIngestion') + subP('INHALATION :', 'pvInhalation', true),
+        { noPad: true });
+      const rightCell = cell(ec[1],
+        hp('WARNING !', true) + bp(run(txt('pvWarning'), { px: EP })) +
+        hp('FIRE') + bp(run(txt('pvFire'), { px: EP })) +
+        hp('SPILL AND LEAK') + bp(run(txt('pvSpill'), { px: EP }), true),
+        { noPad: true });
       const emergTbl = table(ec,
         row(cell(W, para(run('EMERGENCY PROCEDURES', { b: true, px: 18 }), { align: 'center' }), { span: 2 })) +
-        row(cell(ec[0], para(run('FIRST AID', { b: true, px: 15, color: 'FF0000' }), { align: 'center' }), { fill: 'E7E6E6' }) + headCell('WARNING !')) +
-        row(leftCell + bodyCell('pvWarning'), 1650) +
-        row(contCell + headCell('FIRE')) +
-        row(contCell + bodyCell('pvFire'), 1275) +
-        row(contCell + headCell('SPILL AND LEAK')) +
-        row(contCell + bodyCell('pvSpill'), 1350) +
+        row(leftCell + rightCell) +
         row(cell(W, para(run('MEDICAL EMERGENCY NUMBERS', { b: true, px: 16, color: 'FF0000' }), { align: 'center' }) + para(run(txt('pvMedNumbers'), { b: true, px: 14 }), { align: 'center', before: 30 }), { span: 2 })) +
-        row(cell(W, para(run('Approved by Safety (Name/Date) ', { b: true, px: 16 }) + run('\u00a0\u00a0' + txt('pvApprovedBy') + '\u00a0\u00a0', { b: true, px: 16, u: true }), { align: 'center', before: 120, after: 60 }), { span: 2 }), 600));
+        row(cell(W, para(run('Approved by Safety (Name/Date) ', { b: true, px: 16 }) + run('\u00a0\u00a0' + txt('pvApprovedBy') + '\u00a0\u00a0', { b: true, px: 16, u: true }), { align: 'center', before: 60, after: 40 }), { span: 2 })));
 
       const body = headerTbl + gap + nfpaTbl + gap + midTbl + gap + emergTbl +
         `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>` +
